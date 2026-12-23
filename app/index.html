@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>OSM comment finder</title>
-<meta name="description" content="Find recent comments on OpenStreetMap changesets by country or project hashtag, and see where a mapper may still need to reply.">
+<meta name="description" content="Find recent comments on OpenStreetMap changesets by project hashtag, in all countries or just one, and see where a mapper may still need to reply.">
 <!-- Mappers' comments should not turn up in search engines through this page. -->
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14v9H8l-4 4v-4H1z' fill='%230b2f3a'/%3E%3Cpath d='M4 5h8M4 8h5' stroke='%23ffd60a' stroke-width='1.6'/%3E%3C/svg%3E">
@@ -43,18 +43,18 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:
 footer{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
 footer h2{font-size:21px}footer p{margin-top:8px;max-width:62ch}
 @media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}#map{position:static;height:26vh;min-height:190px;order:-1}header{padding-block:18px}form{margin-top:14px;gap:12px}}
-@media(max-width:560px){form div:last-child{flex-basis:100%;max-width:none}#tags{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px}#tags button{white-space:nowrap}}
+@media(max-width:560px){form div:first-child{flex-basis:100%;max-width:none}#tags{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px}#tags button{white-space:nowrap}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
 <body>
 <header>
   <h1>OSM comment finder</h1>
-  <p>Find recent comments on OpenStreetMap changesets by country or project hashtag, and see where a mapper may still need to reply.</p>
+  <p>Find recent comments on OpenStreetMap changesets by project hashtag, in all countries or just one, and see where a mapper may still need to reply.</p>
   <form id="form">
+    <div><label for="tag">Hashtag</label><input id="tag" list="known" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="For example hotosm"><datalist id="known"></datalist></div>
     <div><label for="country">Country</label><select id="country"><option value="">All countries</option></select></div>
     <div><label for="show">Show</label><select id="show"><option value="all">All comments</option><option value="wait">May need a reply</option><option value="new">New mappers</option></select></div>
-    <div><label for="tag">Hashtag</label><input id="tag" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="For example hotosm"></div>
   </form>
   <ul id="tags" aria-label="Most used hashtags"></ul>
 </header>
@@ -127,7 +127,8 @@ function entry(c) {
 function draw(moveMap) {
   const tag = clean($('tag').value), country = $('country').value, show = SHOW[$('show').value];
   const found = data.filter(c => (!country || c.country === country) && matches(c, tag) && show(c));
-  const where = (tag ? ' with #' + tag : '') + (country ? ' in ' + names.of(country) : '');
+  const spread = new Set(found.map(c => c.country).filter(Boolean)).size;
+  const where = (tag ? ' with #' + tag : '') + (country ? ' in ' + names.of(country) : spread > 1 ? ' in ' + spread + ' countries' : '');
   const n = found.reduce((sum, c) => sum + c.comments.length, 0);
   $('status').textContent = found.length
     ? plural(n, 'comment') + ' on ' + plural(found.length, 'changeset') + where
@@ -158,26 +159,33 @@ function changed() {
   if (tag) query.set('tag', tag);
   if ($('show').value !== 'all') query.set('show', $('show').value);
   history.replaceState(null, '', query.size ? '?' + query : location.pathname);
-  topTags();
   draw(true);
 }
 
-function countries(chosen) {
-  const count = {};
-  data.forEach(c => { if (c.country) count[c.country] = (count[c.country] || 0) + 1; });
+function tagChanged() {
+  countries();
+  changed();
+}
+
+/** The hashtag leads: only countries where it has comments can be chosen. */
+function countries(chosen = '') {
+  const tag = clean($('tag').value), found = data.filter(c => matches(c, tag)), count = {};
+  found.forEach(c => { if (c.country) count[c.country] = (count[c.country] || 0) + 1; });
   if (/^[A-Z]{2}$/.test(chosen) && !count[chosen]) count[chosen] = 0;
-  Object.keys(count).map(code => [names.of(code), code]).sort((a, b) => a[0].localeCompare(b[0]))
-    .forEach(([name, code]) => $('country').append(el('option', { value: code }, name + ' (' + count[code] + ')')));
-  if (chosen in count) $('country').value = chosen;
+  const option = (value, text) => el('option', { value }, text);
+  $('country').replaceChildren(option('', 'All countries'),
+    ...Object.keys(count).map(code => [code, names.of(code)]).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => option(code, name + ' (' + count[code] + ')')));
+  $('country').value = chosen in count ? chosen : '';
 }
 
 function topTags() {
-  const count = {}, country = $('country').value;
+  const count = {};
   // "hotosm-project-12" and "hotosm-project-34" belong to one family.
-  data.filter(c => !country || c.country === country).forEach(c => new Set(c.tags.map(t => t.replace(/-project-.*$/, ''))).forEach(t => { count[t] = (count[t] || 0) + 1; }));
+  data.forEach(c => new Set(c.tags.map(t => t.replace(/-project-.*$/, ''))).forEach(t => { count[t] = (count[t] || 0) + 1; }));
   const top = Object.entries(count).filter(([t]) => t.length <= 30).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
   if (count.hotosm && !top.includes('hotosm')) top.push('hotosm');
-  $('tags').replaceChildren(...top.map(t => el('li', {}, el('button', { type: 'button', onclick: () => { $('tag').value = t; changed(); } }, '#' + t + ' (' + count[t] + ')'))));
+  $('tags').replaceChildren(...top.map(t => el('li', {}, el('button', { type: 'button', onclick: () => { $('tag').value = t; tagChanged(); } }, '#' + t + ' (' + count[t] + ')'))));
+  $('known').replaceChildren(...[...new Set(Object.keys(count).concat(...data.map(c => c.tags)))].sort().map(t => el('option', { value: t })));
 }
 
 async function start() {
@@ -210,7 +218,7 @@ async function start() {
 
 $('form').addEventListener('submit', e => e.preventDefault());
 let typing;
-$('tag').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(changed, 200); });
+$('tag').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(tagChanged, 200); });
 $('country').addEventListener('change', changed);
 $('show').addEventListener('change', changed);
 $('more').addEventListener('click', () => { limit += PAGE_SIZE; draw(false); });

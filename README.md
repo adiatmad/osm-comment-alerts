@@ -2,11 +2,11 @@
 
 **Look first, no setup: [adiatmad.github.io/osm-comment-alerts](https://adiatmad.github.io/osm-comment-alerts/)**
 
-Choose a country or type your project's hashtag to see recent comments on changesets. Narrow it down to comments that may still need a reply, or to mappers who joined in the last 30 days. You can share a search as a link:
+Type your project's hashtag to see recent comments on its changesets in all countries. The country list then shows only the countries where that hashtag has comments. Narrow it down further to comments that may still need a reply, or to mappers who joined in the last 30 days. You can share a search as a link:
 
-- [Comments in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID)
+- [Comments with #hotosm, all countries](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm)
+- [All comments in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID)
 - [New mappers in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID&show=new)
-- [Comments with #hotosm](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm)
 
 To hear about new comments without looking, use the script below.
 
