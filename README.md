@@ -19,19 +19,19 @@ There are two pages.
 
 Your answers stay in your browser. You can copy the result for a partner.
 
-## Add a project
+## Find your project
 
-1. Open [`projects.txt`](projects.txt) and select the pencil.
-2. Add the project number on a new line.
-3. Select **Commit changes**. The page collects the project within about an hour. Large ones take longer and show how far they are.
+Type its number, its name, your organisation or a country. Every published project of the HOT Tasking Manager is here, and new ones appear within about an hour. Nobody has to add anything.
 
-Remove projects you no longer need. Each one costs the Tasking Manager some work every hour.
+Select **Add to my list** to keep the projects you manage. The list stays in your browser, without an account. **Copy a link to my list** gives you an address that works on another device or for a colleague.
+
+For most projects the page reads the main numbers: the state of each task, who worked when, and the questions on the project page. A project in [`projects.txt`](projects.txt) is read in full: also what validators wrote in each task, and every OSM comment since it began. Archived projects are only here if they are in that file. To add one, put its number on a new line and select **Commit changes**. Keep the file short, because each task costs the Tasking Manager a request.
 
 ## How the next step is chosen
 
 | Suggestion | When |
 |---|---|
-| Find mappers, or stop the project | Nobody has worked for 30 days, and at least 5% of the tasks are unfinished |
+| Restart the project or stop it, validate it or archive it | Nobody has worked for 30 days, and tasks still wait for validation or at least 5% are unfinished |
 | Get more validators | At least 3 tasks have waited more than 14 days, or clearing 20 or more waiting tasks would take longer than 14 days at the present pace. One busy day is not enough for this |
 | Answer open comments | The last word is a project comment to #managers or #author, or an OSM comment by somebody who never worked in the project. Only the last 180 days count |
 | Brief your mappers | Validators wrote about the same kind of problem at least 5 times in 30 days |
@@ -129,7 +129,7 @@ Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.or
 
 OSM's list only goes back about two days. If the hourly runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
 
-**The projects** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
+**The projects:** [`app/all.js`](app/all.js) reads the list of published projects every hour, and then only the few that changed. [`app/project.js`](app/project.js) reads a project from `projects.txt` in full: the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 

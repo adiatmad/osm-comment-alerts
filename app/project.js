@@ -41,18 +41,23 @@ async function collect(id, saved, deadline, get = getJson, extra = []) {
   return state;
 }
 
+function infoOf(id, summary, full) {
+  return {
+    name: (summary.projectInfo?.name || 'Project ' + id).replace(/\s+/g, ' ').trim(), organisation: summary.organisationName || '', status: summary.status,
+    // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
+    imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', validateLevel: full.validationPermissionLevelId || 1, sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM').toUpperCase() !== 'OSM',
+  };
+}
+
+const daysOf = answer => (answer.stats || []).map(d => ({ date: d.date, mapped: d.mapped, validated: d.validated }));
+
 async function collectTasks(id, state, summary, deadline, get) {
   const full = await get(TM + id + '/');
-  state.info = {
-    name: summary.projectInfo?.name || 'Project ' + id, organisation: summary.organisationName || '', status: summary.status,
-    created: summary.created + 'Z', changed: summary.lastUpdated + 'Z', mapped: summary.percentMapped, validated: summary.percentValidated,
-    // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
-    imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', validateLevel: full.validationPermissionLevelId || 1, sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
-  };
+  state.info = infoOf(id, summary, full);
   state.tasks = full.tasks.features.map(f => ({ id: f.properties.taskId, status: f.properties.taskStatus, ring: ringOf(f.geometry) }));
   const latest = (await get(TM + id + '/activities/latest/')).activity;
   state.latest = Object.fromEntries(latest.map(a => [a.taskId, a.actionDate]));
-  state.days = ((await get(TM + id + '/contributions/queries/day/')).stats || []).map(d => ({ date: d.date, mapped: d.mapped, validated: d.validated }));
+  state.days = daysOf(await get(TM + id + '/contributions/queries/day/'));
   const waiting = latest.filter(a => state.events[a.taskId]?.seen !== a.actionDate);
   await Promise.all([1, 2, 3, 4].map(async () => {
     while (waiting.length && Date.now() < deadline) {
@@ -68,7 +73,9 @@ async function collectTasks(id, state, summary, deadline, get) {
 /** Comments on the project page that ask the managers something, and that nobody else has followed. The newest comes first. */
 function questionsIn(chat) {
   const asks = m => /(#|<h\d>)\s*(managers?|author)\b/i.test(m.message || '');
-  return chat.filter((m, i) => asks(m) && !chat.slice(0, i).some(later => later.username !== m.username))
+  // HOT announces in this way that it archives old projects. That needs no answer.
+  const notice = m => /project has been (scheduled for archival|archived)/i.test(m.message || '');
+  return chat.filter((m, i) => asks(m) && !notice(m) && !chat.slice(0, i).some(later => later.username !== m.username))
     .map(m => ({ time: m.timestamp, text: cut(plain(m.message), 240) }));
 }
 
@@ -163,7 +170,7 @@ const STATES = { VALIDATED: 'validated', MAPPED: 'waiting', LOCKED_FOR_VALIDATIO
 function report(state, extra = [], now = Date.now()) {
   const { sandbox } = state.info, complete = Boolean(state.tasksDone && (sandbox || state.uploadsDone));
   const themes = Object.fromEntries(Object.keys(THEMES).map(key => [key, { tasks: new Set(), recent: new Set(), quotes: [] }]));
-  const counts = { validated: 0, waiting: 0, back: 0, open: 0, cloudy: 0 }, sentBack = [], people = new Set(), team = {}, validations = {};
+  const counts = { validated: 0, waiting: 0, back: 0, open: 0, cloudy: 0 }, sentBack = [], people = new Set(state.people), team = {}, validations = {};
 
   const tasks = state.tasks.map(task => {
     const list = state.events[task.id]?.list || [], is = STATES[task.status] || 'open';
@@ -216,7 +223,7 @@ function report(state, extra = [], now = Date.now()) {
   const waits = tasks.filter(t => t.is === 'waiting').map(t => t.days || 0).sort((a, b) => b - a);
   const worked = days.filter(d => d.mapped || d.validated).at(-1)?.date;
   return {
-    id: state.id, ...state.info, complete, read: Object.keys(state.events).length, tasks, counts, sentBack, asks: asks.slice(0, 5), askCount: asks.length, comments,
+    id: state.id, ...state.info, complete, main: state.main, read: Object.keys(state.events).length, tasks, counts, sentBack, asks: asks.slice(0, 5), askCount: asks.length, comments,
     pace: {
       days: Math.max(1, Math.min(14, days.length ? Math.ceil((now - new Date(days[0].date)) / DAY) : 14)), mapped: sum('mapped'), validated: sum('validated'),
       mappingDays: recent.filter(d => d.mapped).length, waits, quiet: worked ? Math.floor((now - new Date(worked)) / DAY) : null,
@@ -229,4 +236,4 @@ function report(state, extra = [], now = Date.now()) {
 
 function cut(text, max) { return text.length > max ? text.slice(0, max).trimEnd() + '…' : text; }
 
-module.exports = { getJson, collect, report, periods, compact, plain, questionsIn, THEMES };
+module.exports = { TM, getJson, ringOf, infoOf, daysOf, collect, report, periods, compact, plain, questionsIn, THEMES };
