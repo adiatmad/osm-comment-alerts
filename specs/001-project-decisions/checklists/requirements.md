@@ -32,4 +32,4 @@
 ## Notes
 
 - The outcomes can only be checked with real project managers after building (SC-001 to SC-003).
-- The limits of 14 and 30 days are assumptions. The user should confirm them.
+- The limits of 14 and 30 days were agreed on 2026-12-23 as a starting point. Real projects may show that others fit better.
