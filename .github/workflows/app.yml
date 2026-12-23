@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      fill:
+        description: Read the last 7 days again
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -30,6 +35,8 @@ jobs:
           key: projects-${{ github.run_id }}
           restore-keys: projects-
       - run: node app/build.js
+        env:
+          FILL: ${{ inputs.fill }}
       - uses: actions/cache/save@v4
         if: always()
         with:

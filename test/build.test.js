@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { loadScript, readNew, merge, projectNumbers, stamp } = require('../app/build.js');
+const { loadScript, readNew, readGap, hasGap, merge, projectNumbers, stamp } = require('../app/build.js');
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const at = days => new Date(NOW - days * 864e5).toISOString();
@@ -22,7 +22,7 @@ test('reads every changeset with its country, mapper and hashtags', () => {
     { id: 1, uid: 7, user: 'Bo', comments_count: 3, tags: { comment: 'Roads  in Bogor #HOTOSM-project-1' }, ...box(-6.6, 106.7) },
     { id: 2, comments_count: 1 },
   ], [{ user: { id: 7, account_created: '2026-12-22T07:31:23Z' } }]);
-  assert.deepEqual(out, { from: 10, changesets: [
+  assert.deepEqual(out, { from: 10, since: '2026-12-23T10:46:12Z', changesets: [
     { id: 1, mapper: 'Bo', joined: '2026-12-22', about: 'Roads in Bogor', tags: ['hotosm-project-1'], at: [-6.595, 106.705], country: 'ID', total: 3,
       comments: [{ id: 11, by: 'Ann', time: '2026-12-23T10:46:12Z', text: 'Hi & bye' }] },
     { id: 2, mapper: '', about: '', tags: [], at: null, total: 1, comments: [{ id: 10, by: 'Ann', time: '2026-12-23T10:46:12Z', text: 'Hi & bye' }] },
@@ -67,4 +67,19 @@ test('both pages load the current style and script', () => {
     const html = stamp(require('node:fs').readFileSync(require('node:path').join(__dirname, '../app', page), 'utf8'));
     assert.match(html, /href="style\.css\?v=[0-9a-f]{8}"[^]*src="shared\.js\?v=[0-9a-f]{8}"/);
   }
+});
+
+test('notices a gap, and none when readings overlap', () => {
+  assert.equal(hasGap([cs(1, say(19, 1))], { from: 20 }), true);
+  assert.equal(hasGap([cs(1, say(20, 1))], { from: 20 }), false);
+});
+
+test('fills a gap with whole conversations from OSM, without bots and hidden comments', async () => {
+  const page = 'x <a href="https://osm.org/changeset/5">5</a> <a href="https://osm.org/changeset/5">5</a> <a href="https://osm.org/changeset/6">6</a>';
+  const asked = [];
+  const get = async url => { asked.push(url.match(/changeset\/(\d+)/)[1]); return { changeset: { id: 5, user: 'Bo', comments_count: 3, tags: { comment: '#hotosm-project-9' }, ...box(17.3, 95.9), comments: [
+    { id: 2, user: 'NeisBot', date: at(2), text: 'auto' }, { id: 3, user: 'cuzi', date: at(1), text: 'Hi,\n there' }, { id: 4, visible: false, text: 'x' }] } }; };
+  const [c] = await readGap(loadScript(() => { throw new Error('offline'); }), { changesets: [{ id: 6, total: 1, comments: [1] }] }, { readList: () => answer(page), get });
+  assert.deepEqual(asked, ['5']);
+  assert.deepEqual([c.country, c.tags[0], c.comments.map(m => m.by + ': ' + m.text)], ['MM', 'hotosm-project-9', ['cuzi: Hi, there']]);
 });

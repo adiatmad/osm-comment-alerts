@@ -113,6 +113,8 @@ Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.or
 
 **The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 30 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
 
+OSM's list only goes back about two days. If the hourly runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
+
 **The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.

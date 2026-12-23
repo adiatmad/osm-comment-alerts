@@ -235,4 +235,4 @@ function boxOf(ring) {
 
 function cut(text, max) { return text.length > max ? text.slice(0, max).trimEnd() + '…' : text; }
 
-module.exports = { collect, report, periods, compact, plain, THEMES };
+module.exports = { getJson, collect, report, periods, compact, plain, THEMES };

@@ -28,6 +28,7 @@
   <div id="left">
     <p id="status" role="status">Loading comments…</p>
     <p id="updated" class="small"></p>
+    <p id="short" class="mark wait" hidden></p>
     <p id="key" class="small" hidden>Yellow means “may need a reply”: the last comment is not from the mapper.</p>
     <p class="small"><a href="#alerts">Get alerts for this search</a></p>
     <ul id="list" class="list"></ul>
@@ -51,7 +52,7 @@
 <script>
 {
 const PAGE_SIZE = 30;
-let data = [], older, limit = PAGE_SIZE, map, dots, code;
+let data = [], older, since, limit = PAGE_SIZE, map, dots, code;
 const SHOW = { all: () => true, wait: waiting, new: isNew };
 
 /** Only the comments of the chosen period, so the numbers above the list are true for it. */
@@ -71,6 +72,9 @@ function draw(moveMap) {
     : 'No comments found' + where + '. Quiet is normal: few changesets get comments. Try a longer period or another search.';
   $('list').replaceChildren(...found.slice(0, limit).map(c => entry(c, map)));
   $('more').hidden = found.length <= limit;
+  const missing = Date.now() - since < ($('days').value - .5) * 864e5;
+  $('short').hidden = !missing;
+  if (missing) $('short').textContent = 'This page only knows comments since ' + since.toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. Older ones are missing here. It keeps up to 30 days from now on.';
   $('copy').textContent = 'Copy the script for #' + (tag || 'hotosm');
   const feed = tag ? 'tag/' + tag : country ? 'country/' + country : '';
   $('feed').hidden = !feed || (tag && !matchesFeed(tag));
@@ -161,6 +165,7 @@ async function start() {
     const json = await load('data.json');
     data = json.changesets;
     feeds = new Set(json.feeds);
+    since = new Date(json.since);
     $('updated').textContent = freshness(json.updated);
   } catch (e) {
     $('status').textContent = 'The comments could not be loaded. Check your connection and reload the page.';

@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { collect, report } = require('./project.js');
+const { collect, report, getJson } = require('./project.js');
 const { commentFeeds, projectFeed } = require('./feeds.js');
 
 const PAGE = 'https://adiatmad.github.io/osm-comment-alerts/';
@@ -14,6 +14,7 @@ const DAYS = 30;
 // Phones only load the last week unless somebody asks for more.
 const FIRST_DAYS = 7;
 const PROJECT_MINUTES = 12;
+const NEIS = 'https://resultmaps.neis-one.org/osm-discussions';
 const ROOT = path.join(__dirname, '..');
 const { iso1A2Code, borders } = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'lib/country-coder.js'), 'utf8') + ';countryCoder');
 
@@ -44,23 +45,52 @@ function readNew(script) {
   const comments = all.filter(c => !BOT.test(c.author));
   const details = Object.values(script.readChangesets([...new Set(comments.map(c => c.changeset))]));
   const joined = readJoined(script, [...new Set(details.map(c => c.uid).filter(Boolean))]);
-  const changesets = details.map(c => {
-    const place = placeOf(c), tags = c.tags || {};
-    return {
-      id: c.id,
-      mapper: c.user || '',
-      joined: joined[c.uid],
-      about: cut(String(tags.comment || '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim(), 140),
-      tags: script.hashtagsOf(tags),
-      at: place,
-      country: place && iso1A2Code([place[1], place[0]], { level: 'territory' }) || undefined,
-      total: c.comments_count,
-      comments: comments.filter(m => m.changeset === c.id)
-        .map(m => ({ id: m.id, by: m.author, time: m.time, text: cut(m.text, 500) }))
-        .sort((a, b) => a.id - b.id),
-    };
-  });
-  return { from: Math.min(...all.map(c => c.id)), changesets };
+  const changesets = details.map(c => entryOf(script, c, comments.filter(m => m.changeset === c.id), joined));
+  const first = all.reduce((a, b) => (a.id < b.id ? a : b));
+  return { from: first.id, since: first.time, changesets };
+}
+
+function entryOf(script, c, comments, joined) {
+  const place = placeOf(c), tags = c.tags || {};
+  return {
+    id: c.id,
+    mapper: c.user || '',
+    joined: joined[c.uid],
+    about: cut(String(tags.comment || '').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim(), 140),
+    tags: script.hashtagsOf(tags),
+    at: place,
+    country: place && iso1A2Code([place[1], place[0]], { level: 'territory' }) || undefined,
+    total: c.comments_count,
+    comments: comments.map(m => ({ id: m.id, by: m.author, time: m.time, text: cut(m.text, 500) })).sort((a, b) => a.id - b.id),
+  };
+}
+
+/**
+ * OSM's list only goes back about two days. When the hourly runs paused for longer, the missing changesets are looked up
+ * in Pascal Neis's list of the last 7 days. Only their numbers come from there, the comments come from OSM.
+ */
+async function readGap(script, fresh, { readList = () => curl(NEIS), get = getJson } = {}) {
+  const response = readList();
+  if (response.getResponseCode() !== 200) throw new Error('Error ' + response.getResponseCode() + ' from ' + NEIS);
+  const known = new Set(fresh.changesets.filter(c => c.total <= c.comments.length).map(c => c.id));
+  const ids = [...new Set([...response.getContentText().matchAll(/osm\.org\/changeset\/(\d+)/g)].map(m => Number(m[1])))].filter(id => !known.has(id));
+  if (!ids.length) throw new Error('No changesets found in ' + NEIS);
+  const found = [];
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    while (ids.length) {
+      const id = ids.shift();
+      found.push((await get('https://api.openstreetmap.org/api/0.6/changeset/' + id + '.json?include_discussion=true')).changeset);
+    }
+  }));
+  const joined = readJoined(script, [...new Set(found.map(c => c.uid).filter(Boolean))]);
+  return found.map(c => entryOf(script, c, (c.comments || []).filter(m => m.visible !== false && !BOT.test(m.user || ''))
+    .map(m => ({ id: m.id, author: m.user || '', time: m.date, text: m.text.replace(/\s+/g, ' ').trim() })), joined));
+}
+
+/** True when comments were written between the last reading and this one that nobody has read. */
+function hasGap(old, fresh) {
+  const last = Math.max(0, ...old.flatMap(c => c.comments.map(m => m.id)));
+  return last < fresh.from;
 }
 
 /** The middle of the changeset. A very wide one has no useful middle: it can lie in a country nobody touched. */
@@ -154,7 +184,25 @@ async function main() {
   };
   const now = Date.now(), updated = new Date(now).toISOString();
   const page = readPage('data.json'), older = readPage('older.json');
-  const changesets = merge([...(older?.changesets || []), ...(page?.changesets || [])], readNew(loadScript(curl)), now);
+  const script = loadScript(curl), fresh = readNew(script);
+  let old = [...(older?.changesets || []), ...(page?.changesets || [])];
+  // From this moment on nothing is missing. The page shows it, so nobody takes a hole for silence.
+  let since = page?.since || old.flatMap(c => c.comments.map(m => m.time)).sort()[0] || fresh.since;
+  if (process.env.FILL === 'true' || hasGap(old, fresh)) {
+    try {
+      const gap = await readGap(script, fresh);
+      const week = new Date(now - 7 * 864e5).toISOString();
+      if (hasGap(old, fresh) || week < since) since = week;
+      const again = new Set(gap.map(c => c.id));
+      old = old.filter(c => !again.has(c.id)).concat(gap);
+      console.log('Filled the gap with ' + gap.length + ' changesets.');
+    } catch (e) {
+      console.warn('Could not fill the gap: ' + e.message);
+      if (hasGap(old, fresh)) since = fresh.since;
+    }
+  }
+  since = new Date(Math.max(new Date(since), now - DAYS * 864e5)).toISOString();
+  const changesets = merge(old, fresh, now);
   const isRecent = c => now - new Date(c.comments.at(-1).time) < FIRST_DAYS * 864e5;
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   const countries = [...new Set(borders.features.map(f => f.properties.iso1A2).filter(Boolean))].map(code => [code, names.of(code)]);
@@ -163,7 +211,7 @@ async function main() {
   ['index.html', 'project.html', 'shared.js', 'style.css'].forEach(f => write(f, stamp(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
   fs.cpSync(path.join(__dirname, 'vendor'), path.join(site, 'vendor'), { recursive: true });
   write('Code.gs', fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'));
-  write('data.json', JSON.stringify({ updated, feeds: feeds.tags, changesets: changesets.filter(isRecent) }));
+  write('data.json', JSON.stringify({ updated, since, feeds: feeds.tags, changesets: changesets.filter(isRecent) }));
   write('older.json', JSON.stringify({ updated, changesets: changesets.filter(c => !isRecent(c)) }));
   Object.entries(feeds.files).forEach(([file, text]) => write('feeds/' + file, text));
   console.log(changesets.length + ' changesets with recent comments, ' + Object.keys(feeds.files).length + ' feeds.');
@@ -172,4 +220,4 @@ async function main() {
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { loadScript, readNew, merge, projectNumbers, stamp };
+module.exports = { loadScript, readNew, readGap, hasGap, merge, projectNumbers, stamp };
