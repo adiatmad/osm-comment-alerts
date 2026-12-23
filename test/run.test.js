@@ -129,6 +129,8 @@ test('hashtags', () => {
   assert.ok(!has('#hotosmm'));
   assert.ok(!has('hotosm without a hash'));
   assert.ok(!has(undefined, undefined));
+  const tags = comment => Array.from(app.hashtagsOf({ comment }));
+  assert.deepEqual(tags('Reverts #193628369, see #osmus-tasks"-953 #ဗမာ'), ['osmus-tasks-953', 'ဗမာ']);
 });
 
 test('areas, also across the 180° line', () => {

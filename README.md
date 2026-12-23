@@ -2,7 +2,7 @@
 
 **Look first, no setup: [adiatmad.github.io/osm-comment-alerts](https://adiatmad.github.io/osm-comment-alerts/)**
 
-Type your project's hashtag to see recent comments on its changesets, and which mappers have not answered. You can share a search as a link, for example [`?tag=hotosm`](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm).
+Type your project's hashtag to see recent comments on its changesets, and which ones may still need a reply from the mapper. You can share a search as a link, for example [`?tag=hotosm`](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm).
 
 To hear about new comments without looking, use the script below.
 

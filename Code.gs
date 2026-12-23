@@ -156,8 +156,9 @@ function matchComments(comments) {
 function hashtagsOf(tags) {
   const inComment = String(tags.comment || '').match(/#[^\s,;#]+/g) || [];
   const all = inComment.concat(String(tags.hashtags || '').split(';'))
-    .map(t => t.trim().replace(/^#/, '').toLowerCase());
-  return Array.from(new Set(all)).filter(Boolean);
+    .map(t => t.trim().replace(/^#/, '').replace(/"/g, '').toLowerCase());
+  // Without a letter it is a changeset, relation or ticket number, not a hashtag.
+  return Array.from(new Set(all)).filter(t => /\p{L}/u.test(t));
 }
 
 function hasHashtag(tags) {
