@@ -36,8 +36,11 @@ function commentFeeds(changesets, countries, knownTags) {
   return { files, tags: Object.keys(byTag).sort() };
 }
 
+/** Comments, and an entry each time the suggested next step changed. */
 function projectFeed(p) {
-  return rss('Project ' + p.id + ': ' + p.name, PAGE + 'project.html?id=' + p.id, commentItems(p.comments));
+  const link = PAGE + 'project.html?id=' + p.id;
+  const changes = (p.history || []).map(h => ({ title: 'Next step: ' + h.title, link, key: 'step-' + p.id + '-' + h.kind + '-' + h.since, time: h.since, text: h.why }));
+  return rss('Project ' + p.id + ': ' + p.name, link, changes.concat(commentItems(p.comments)));
 }
 
 module.exports = { commentFeeds, projectFeed, rss };

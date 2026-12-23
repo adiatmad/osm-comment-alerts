@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft, waiting for agreement
+**Status**: Agreed on 2026-12-23
 
 **Input**: User description: "Use spec kit, anti slop and design to improve this app. Make it strategic for HOT TM project managers to take a decision on their projects."
 
@@ -117,7 +117,8 @@ A manager or trainer sees the two or three most common problems validators descr
 - **FR-011**: A manager MUST be able to copy a short message for validators, mappers or a partner that fits the next step.
 - **FR-012**: No mapper or validator may be named or ranked in suggestions, lists or messages.
 - **FR-013**: Alerts for a project MUST tell when its next step changes, not each time a single task looks doubtful.
-- **FR-014**: The page MUST work on a phone, with a keyboard, and in light and dark mode.
+- **FR-014**: A person MUST be able to check the whole sample on the page, with the imagery and what is drawn in OSM. "Can't tell" MUST be a possible answer and MUST NOT count.
+- **FR-015**: The page MUST work on a phone, with a keyboard, and in light and dark mode.
 
 ### Key Entities
 

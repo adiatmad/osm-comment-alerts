@@ -1,0 +1,30 @@
+name: Preview data
+on:
+  push:
+    branches: [001-project-decisions]
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: projects-${{ github.run_id }}
+          restore-keys: projects-
+      - run: node app/build.js
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: projects-${{ github.run_id }}
+      - run: |
+          cd site && rm -rf feeds/country feeds/tag && git init -q -b preview && git add -A
+          git -c user.name=preview -c user.email=preview@users.noreply.github.com commit -qm "Preview"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview

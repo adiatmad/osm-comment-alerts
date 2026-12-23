@@ -1,5 +1,7 @@
 # Tasking Manager projects to check, one number per line.
 # The page collects them within about an hour. Large projects take longer.
+70198  # Rwamagana District, Munyiginya Sector: Building Footprint and Road Mapping
+70956  # Turkana County Mapping, Kalapata Ward Buildings
 71055  # DRC Ebola 2026: Buildings in Nord Ubangi 3
 68745  # Sanur, Bali: fAIr x Guru Mapping Deployment
 63003  # Earthquake Response 2026, East Nusa Tenggara 5
