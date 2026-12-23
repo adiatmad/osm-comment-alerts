@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>OSM comment finder</title>
-<meta name="description" content="Find recent comments on OpenStreetMap changesets by project hashtag, and see which ones may still need a reply from the mapper.">
+<meta name="description" content="Find recent comments on OpenStreetMap changesets by country or project hashtag, and see where a mapper may still need to reply.">
 <!-- Mappers' comments should not turn up in search engines through this page. -->
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14v9H8l-4 4v-4H1z' fill='%230b2f3a'/%3E%3Cpath d='M4 5h8M4 8h5' stroke='%23ffd60a' stroke-width='1.6'/%3E%3C/svg%3E">
@@ -23,7 +23,7 @@ h1{font-size:clamp(28px,4vw,40px);line-height:1.1}
 header>p{margin-top:8px;max-width:62ch}
 form{display:flex;flex-wrap:wrap;gap:14px 20px;margin-top:20px;align-items:end}
 label{display:block;font-weight:600;margin-bottom:4px}
-form div:first-child{flex:1 1 280px;max-width:420px}
+form div{flex:1 1 150px;max-width:340px}
 input,select{width:100%;min-height:46px;padding:8px 12px;border:2px solid #7fa0aa;border-radius:4px;background:#fff;color:#10242b}
 #tags{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 #tags button{min-height:44px;padding:6px 14px;border:1px solid #7fa0aa;border-radius:4px;background:none;cursor:pointer;overflow-wrap:anywhere;text-align:left}
@@ -35,24 +35,26 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:
 #list{list-style:none;margin-top:14px}
 #list>li{padding:18px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
 #list h2{font-size:19px;line-height:1.3;overflow-wrap:anywhere}
-.wait{display:inline-block;background:var(--wait);padding:2px 8px;border-radius:3px;font-size:15px;margin-top:6px}
-.said{margin-top:10px;overflow-wrap:anywhere}.said b{font-weight:600}.said span,.tags{color:var(--soft);font-size:15px}
+.mark{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:3px;font-size:15px;margin:6px 8px 0 0}.wait{background:var(--wait);border-color:var(--wait)}
+.said{margin-top:10px;overflow-wrap:anywhere}.said b{font-weight:600}.said span,.tags,.rest{color:var(--soft);font-size:15px}
 .tags{overflow-wrap:anywhere;margin-top:4px}
 .go{margin-top:10px}.go a,.go button{display:inline-block;padding:9px 0;margin-right:22px}
 .go button,#more,#copy{background:none;border:0;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding-inline:0}
 footer{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
 footer h2{font-size:21px}footer p{margin-top:8px;max-width:62ch}
-@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}#map{position:static;height:44vh;order:-1}}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}#map{position:static;height:26vh;min-height:190px;order:-1}header{padding-block:18px}form{margin-top:14px;gap:12px}}
+@media(max-width:560px){form div:last-child{flex-basis:100%;max-width:none}#tags{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px}#tags button{white-space:nowrap}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
 <body>
 <header>
   <h1>OSM comment finder</h1>
-  <p>Find recent comments on OpenStreetMap changesets by project hashtag, and see which ones may still need a reply from the mapper.</p>
+  <p>Find recent comments on OpenStreetMap changesets by country or project hashtag, and see where a mapper may still need to reply.</p>
   <form id="form">
+    <div><label for="country">Country</label><select id="country"><option value="">All countries</option></select></div>
+    <div><label for="show">Show</label><select id="show"><option value="all">All comments</option><option value="wait">May need a reply</option><option value="new">New mappers</option></select></div>
     <div><label for="tag">Hashtag</label><input id="tag" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="For example hotosm"></div>
-    <div><label for="show">Show</label><select id="show"><option value="all">All comments</option><option value="wait">Last comment is not from the mapper</option></select></div>
   </form>
   <ul id="tags" aria-label="Most used hashtags"></ul>
 </header>
@@ -60,14 +62,14 @@ footer h2{font-size:21px}footer p{margin-top:8px;max-width:62ch}
   <div id="left">
     <p id="status" role="status">Loading comments…</p>
     <p id="updated"></p>
-    <p id="key" hidden>On the map, a yellow dot means the last comment is not from the mapper.</p>
+    <p id="key" hidden>Yellow means “may need a reply”: the last comment is not from the mapper.</p>
     <ul id="list"></ul>
     <button id="more" hidden>Show more</button>
     <footer>
       <h2>Get these comments in Google Chat</h2>
       <p>A free script checks every hour and tells your team about new comments. Copy it with your hashtag already filled in, then follow the <a href="https://github.com/adiatmad/osm-comment-alerts#set-it-up-about-10-minutes">setup guide</a>.</p>
       <button id="copy">Copy the script</button>
-      <p>Use this page to help mappers, not to track them. It keeps public comments from the last 30 days and only covers changesets with a hashtag.</p>
+      <p>Use this page to help mappers, not to track them. It keeps public comments from the last 14 days. Comments written by bots are left out. A mapper is “new” for 30 days after joining OpenStreetMap. For older comments, see <a href="https://resultmaps.neis-one.org/osm-discussions">Pascal Neis’s list</a>.</p>
       <p>Data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. <a href="https://github.com/adiatmad/osm-comment-alerts">Source code</a>. Not an official OpenStreetMap or HOT service. Built with AI assistance.</p>
     </footer>
   </div>
@@ -85,6 +87,9 @@ const clean = t => t.trim().replace(/^#/, '').toLowerCase();
 // Same rule as Code.gs: "hotosm" also finds "hotosm-project-123".
 const matches = (c, tag) => !tag || c.tags.some(t => t === tag || t.startsWith(tag + '-') || t.startsWith(tag + '_'));
 const waiting = c => c.comments.at(-1).by !== c.mapper;
+const isNew = c => Boolean(c.joined) && Date.now() - new Date(c.joined) < 30 * 864e5;
+const SHOW = { all: () => true, wait: waiting, new: isNew };
+const names = new Intl.DisplayNames(['en'], { type: 'region' });
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 // Comments are written by strangers: always add them as text, never as HTML.
@@ -102,25 +107,31 @@ function ago(time) {
 }
 
 function entry(c) {
-  const li = el('li', { id: 'c' + c.id, tabIndex: -1 },
-    el('h2', {}, 'Changeset by ' + (c.mapper || 'a removed account')),
-    el('p', { className: 'tags' }, c.tags.map(t => '#' + t).join('  ')));
-  if (waiting(c)) li.append(el('span', { className: 'wait' }, 'Last comment is not from the mapper'));
+  const li = el('li', { id: 'c' + c.id, tabIndex: -1 }, el('h2', {}, 'Changeset by ' + (c.mapper || 'a removed account')));
+  const about = [c.country && names.of(c.country), c.about && '“' + c.about + '”', c.tags.map(t => '#' + t).join('  ')].filter(Boolean);
+  if (about.length) li.append(el('p', { className: 'tags' }, about.join(' · ')));
+  if (waiting(c)) li.append(el('span', { className: 'mark wait' }, 'May need a reply'));
+  if (isNew(c)) li.append(el('span', { className: 'mark' }, 'New mapper'));
   c.comments.forEach(m => li.append(el('p', { className: 'said' },
     el('b', {}, m.by || 'removed account'), ' ', el('span', { title: new Date(m.time).toLocaleString() }, ago(m.time)), el('br'), m.text)));
-  const go = el('p', { className: 'go' }, el('a', { href: OSM + c.id, target: '_blank', rel: 'noopener' }, 'Open on OpenStreetMap'));
+  const rest = c.total - c.comments.length;
+  if (rest > 0) li.append(el('p', { className: 'said rest' }, plural(rest, 'more comment') + ' on OpenStreetMap, older or written by a bot.'));
+  const go = el('p', { className: 'go' },
+    el('a', { href: OSM + c.id, target: '_blank', rel: 'noopener' }, 'Open on OpenStreetMap'),
+    el('a', { href: 'https://osmcha.org/changesets/' + c.id, target: '_blank', rel: 'noopener' }, 'Check in OSMCha'));
   if (c.at && map) go.append(el('button', { type: 'button', onclick: () => map.setView(c.at, 11) }, 'Show on map'));
   li.append(go);
   return li;
 }
 
 function draw(moveMap) {
-  const tag = clean($('tag').value), onlyWaiting = $('show').value === 'wait';
-  const found = data.filter(c => matches(c, tag) && (!onlyWaiting || waiting(c)));
+  const tag = clean($('tag').value), country = $('country').value, show = SHOW[$('show').value];
+  const found = data.filter(c => (!country || c.country === country) && matches(c, tag) && show(c));
+  const where = (tag ? ' with #' + tag : '') + (country ? ' in ' + names.of(country) : '');
   const n = found.reduce((sum, c) => sum + c.comments.length, 0);
   $('status').textContent = found.length
-    ? plural(n, 'comment') + ' on ' + plural(found.length, 'changeset') + (tag ? ' with #' + tag : ' with a hashtag')
-    : 'No comments found' + (tag ? ' for #' + tag : '') + '. Quiet is normal: few changesets get comments. Try another hashtag.';
+    ? plural(n, 'comment') + ' on ' + plural(found.length, 'changeset') + where
+    : 'No comments found' + where + '. Quiet is normal: few changesets get comments. Try another search.';
   $('list').replaceChildren(...found.slice(0, limit).map(entry));
   $('more').hidden = found.length <= limit;
   $('copy').textContent = 'Copy the script for #' + (tag || 'hotosm');
@@ -143,16 +154,27 @@ function changed() {
   limit = PAGE_SIZE;
   const tag = clean($('tag').value);
   const query = new URLSearchParams();
+  if ($('country').value) query.set('country', $('country').value);
   if (tag) query.set('tag', tag);
   if ($('show').value !== 'all') query.set('show', $('show').value);
   history.replaceState(null, '', query.size ? '?' + query : location.pathname);
+  topTags();
   draw(true);
 }
 
-function topTags() {
+function countries(chosen) {
   const count = {};
+  data.forEach(c => { if (c.country) count[c.country] = (count[c.country] || 0) + 1; });
+  if (/^[A-Z]{2}$/.test(chosen) && !count[chosen]) count[chosen] = 0;
+  Object.keys(count).map(code => [names.of(code), code]).sort((a, b) => a[0].localeCompare(b[0]))
+    .forEach(([name, code]) => $('country').append(el('option', { value: code }, name + ' (' + count[code] + ')')));
+  if (chosen in count) $('country').value = chosen;
+}
+
+function topTags() {
+  const count = {}, country = $('country').value;
   // "hotosm-project-12" and "hotosm-project-34" belong to one family.
-  data.forEach(c => new Set(c.tags.map(t => t.replace(/-project-.*$/, ''))).forEach(t => { count[t] = (count[t] || 0) + 1; }));
+  data.filter(c => !country || c.country === country).forEach(c => new Set(c.tags.map(t => t.replace(/-project-.*$/, ''))).forEach(t => { count[t] = (count[t] || 0) + 1; }));
   const top = Object.entries(count).filter(([t]) => t.length <= 30).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
   if (count.hotosm && !top.includes('hotosm')) top.push('hotosm');
   $('tags').replaceChildren(...top.map(t => el('li', {}, el('button', { type: 'button', onclick: () => { $('tag').value = t; changed(); } }, '#' + t + ' (' + count[t] + ')'))));
@@ -161,7 +183,7 @@ function topTags() {
 async function start() {
   const query = new URLSearchParams(location.search);
   $('tag').value = query.get('tag') || '';
-  if (query.get('show') === 'wait') $('show').value = 'wait';
+  if (query.get('show') in SHOW) $('show').value = query.get('show');
   try {
     const response = await fetch('data.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error(response.status);
@@ -174,11 +196,12 @@ async function start() {
     return;
   }
   if (window.L) {
-    map = L.map('map', { worldCopyJump: true }).setView([10, 60], 2);
+    map = L.map('map', { worldCopyJump: true, preferCanvas: true }).setView([10, 60], 2);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' }).addTo(map);
     dots = L.layerGroup().addTo(map);
     $('key').hidden = false;
   }
+  countries((query.get('country') || '').toUpperCase());
   topTags();
   draw(true);
   // Loaded now, because some browsers only allow copying right after the click.
@@ -186,7 +209,9 @@ async function start() {
 }
 
 $('form').addEventListener('submit', e => e.preventDefault());
-$('tag').addEventListener('input', changed);
+let typing;
+$('tag').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(changed, 200); });
+$('country').addEventListener('change', changed);
 $('show').addEventListener('change', changed);
 $('more').addEventListener('click', () => { limit += PAGE_SIZE; draw(false); });
 $('copy').addEventListener('click', async () => {
