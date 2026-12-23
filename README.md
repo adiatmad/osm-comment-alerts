@@ -1,5 +1,13 @@
 # OSM comment alerts
 
+**Look first, no setup: [adiatmad.github.io/osm-comment-alerts](https://adiatmad.github.io/osm-comment-alerts/)**
+
+Type your project's hashtag to see recent comments on its changesets, and which mappers have not answered. You can share a search as a link, for example [`?tag=hotosm`](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm).
+
+To hear about new comments without looking, use the script below.
+
+## The alert script
+
 Get a Google Chat message when somebody comments on an OpenStreetMap changeset that carries your project's hashtag.
 
 Mappers often ask questions or report problems in changeset comments. The mapper gets an email. The project team doesn't. This script tells the team, so nobody waits for an answer.
@@ -66,10 +74,14 @@ If you switch the forum on later, run `setup` again.
 
 Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.org/history/comments), asks the OSM API which changesets they belong to, and keeps those with your hashtag. It remembers only the number of the last comment it read. It moves on only after the message was delivered.
 
+**The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 30 days of comments on changesets with a hashtag, and needs no server or database. Comments that OSM hides within about a day disappear here too.
+
+GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
+
 To test a change on your computer: `node --test test/*.test.js` (Node 22, nothing to install).
 
 ## Licence and credits
 
-[GPL-3.0](LICENSE). Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Built with AI assistance.
+[GPL-3.0](LICENSE). Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Map: [Leaflet](https://leafletjs.com) (BSD-2-Clause). Built with AI assistance.
 
 This is not an official tool of OpenStreetMap or the Humanitarian OpenStreetMap Team.

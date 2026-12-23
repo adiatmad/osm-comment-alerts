@@ -90,6 +90,7 @@ function readComments(limit) {
       id: Number(link[2]),
       changeset: Number(link[1]),
       author: plainText(tag(item, 'dc:creator')),
+      time: (item.match(/datetime="([^"]+)"/) || [])[1],
       text: plainText((item.match(/class="changeset-comment-text">([\s\S]*?)<\/div>/) || [])[1]),
     };
   });
@@ -152,10 +153,15 @@ function matchComments(comments) {
   return Object.keys(found).map(id => found[id]);
 }
 
-function hasHashtag(tags) {
+function hashtagsOf(tags) {
   const inComment = String(tags.comment || '').match(/#[^\s,;#]+/g) || [];
-  const used = inComment.concat(String(tags.hashtags || '').split(';'))
+  const all = inComment.concat(String(tags.hashtags || '').split(';'))
     .map(t => t.trim().replace(/^#/, '').toLowerCase());
+  return Array.from(new Set(all)).filter(Boolean);
+}
+
+function hasHashtag(tags) {
+  const used = hashtagsOf(tags);
   return SETTINGS.HASHTAGS.some(h => {
     const wanted = h.replace(/^#/, '').toLowerCase();
     return used.some(t => t === wanted || t.indexOf(wanted + '-') === 0 || t.indexOf(wanted + '_') === 0);
