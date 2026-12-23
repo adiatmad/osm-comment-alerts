@@ -3,4 +3,4 @@
 71055  # DRC Ebola 2026: Buildings in Nord Ubangi 3
 68745  # Sanur, Bali: fAIr x Guru Mapping Deployment
 63003  # Earthquake Response 2026, East Nusa Tenggara 5
-52377  # Staff Mapathon 2026: Buildings in Sanur, Bali
+52377  # Staff Mapathon 2026: Buildings in Sanur, Bali (sandbox)

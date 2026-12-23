@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { collect, report, compact, plain, THEMES } = require('../app/project.js');
+const { collect, report, periods, compact, plain, THEMES } = require('../app/project.js');
 const { commentFeeds, projectFeed, rss } = require('../app/feeds.js');
 
 const T0 = Date.parse('2026-12-18T10:00:00Z');
@@ -24,9 +24,9 @@ function world(histories, changesets, { fail = () => false } = {}) {
     if (url.endsWith('/activities/latest/')) return { activity: Object.entries(histories).map(([id, h]) => ({ taskId: Number(id), actionDate: h.at(-1).actionDate })) };
     const task = url.match(/tasks\/(\d+)\/$/);
     if (task) return { taskHistory: histories[task[1]] };
-    if (url.includes('changesets.json')) return { changesets };
-    if (url.includes('include_discussion')) return { changeset: { comments: [{ id: 5, user: 'val', date: at(90), text: 'Please square the buildings' }, { id: 6, visible: false, text: 'hidden' }] } };
-    return { aoiBBOX: [0, 0, 9, 1], tasks: { features: Object.entries(histories).map(([id, h]) => ({ geometry: { type: 'MultiPolygon', coordinates: [[square(Number(id))]] },
+    if (url.includes('changesets.json')) return { changesets: changesets.filter(c => c.user === decodeURIComponent(url.match(/display_name=([^&]*)/)[1])) };
+    if (url.includes('include_discussion')) return { changeset: { id: Number(url.match(/changeset\/(\d+)/)[1]), user: 'q', created_at: at(0), comments: [{ id: 5, user: 'val', date: at(90), text: 'Please square the buildings' }, { id: 6, visible: false, text: 'hidden' }] } };
+    return { tasks: { features: Object.entries(histories).map(([id, h]) => ({ geometry: { type: 'MultiPolygon', coordinates: [[square(Number(id))]] },
       properties: { taskId: Number(id), taskStatus: h.findLast(e => e.action === 'STATE_CHANGE').actionText } })) } };
   };
   return { get, calls, summary };
@@ -65,18 +65,33 @@ test('an unfinished project makes no claims that need all data, and goes on late
   const first = await collect(7, null, 0, w.get);
   assert.deepEqual([report(first).complete, why(report(first), 1)], [false, []]);
   const second = await collect(7, JSON.parse(JSON.stringify(first)), later(), w.get);
-  assert.deepEqual([report(second).complete, why(report(second), 1)], [true, ['empty', 'thin']]);
+  assert.equal(report(second).complete, true);
 });
 
 test('keeps its progress when OSM is too busy', async () => {
-  let calls = 0;
-  const w = world({ 1: [mapped('m')] }, [upload(1, 'm', 0, 1)], { fail: url => url.includes('changesets.json') && ++calls > 1 });
-  w.summary.created = '2026-06-01T00:00:00';
+  let busy = true;
+  const w = world({ 1: [mapped('m')], 2: [mapped('n')] }, [upload(1, 'm', 0, 1), upload(2, 'n', 0, 2)], { fail: url => busy && url.includes('display_name=n') });
   const first = await collect(7, null, later(), w.get);
-  assert.deepEqual([first.changesetsDone, Object.keys(first.changesets).length, calls], [undefined, 1, 2]);
-  calls = -99;
-  const second = await collect(7, first, later(), w.get);
-  assert.equal(report(second).complete, true);
+  assert.deepEqual([report(first).complete, Object.keys(first.changesets)], [false, ['1']]);
+  busy = false;
+  assert.equal(report(await collect(7, first, later(), w.get)).complete, true);
+});
+
+test('sandbox projects and missing hashtags: no claims about uploads', async () => {
+  const thin = { 1: [mapped('m'), check('val', 10, '00:00:01'), state('VALIDATED', 'val', 11)], 2: [mapped('m'), check('val', 30, '00:01:00'), state('INVALIDATED', 'val', 31), state('MAPPED', 'm', 40)] };
+  const sandbox = world(thin, []);
+  sandbox.summary.sandbox = true;
+  const r = report(await collect(7, null, later(), sandbox.get));
+  assert.deepEqual([r.sandbox, r.complete, why(r, 1), why(r, 2)], [true, true, [], ['rejected']]);
+  assert.ok(!sandbox.calls.some(u => u.includes('changesets.json')));
+  const r2 = report(await collect(7, null, later(), world(thin, [upload(1, 'm', 0, 1, { tags: { comment: 'no hashtag' } })]).get));
+  assert.deepEqual([r2.matched, why(r2, 1)], [false, []]);
+});
+
+test('asks OSM about short periods, one for work on close days', () => {
+  const day = 1440, e = (by, min) => ({ list: [{ what: 'MAP', by, at: at(min) }] });
+  const found = periods({ 1: e('a', 0), 2: e('a', 2 * day), 3: e('a', 30 * day), 4: e('b', 0), 5: { list: [{ what: 'SAID', by: 'c', at: at(0) }] } }, T0 + 1e10);
+  assert.deepEqual(found.map(p => [p.by, (p.to - p.from) / 36e5]), [['a', 73], ['a', 25], ['b', 25]]);
 });
 
 test('asks only for what is new', async () => {
@@ -93,6 +108,12 @@ test('comments: hidden ones stay out, newer ones found elsewhere are added', asy
   const r = report(await collect(7, null, later(), w.get), extra);
   assert.deepEqual(r.comments.map(c => [c.id, c.comments.map(m => m.id)]), [[2, [9]], [1, [5, 8]]]);
   assert.deepEqual(r.themes.map(t => t.name), ['square']);
+});
+
+test('comments outside the project area are read in full and kept', async () => {
+  const w = world({ 1: [mapped('m')] }, []);
+  const saved = await collect(7, null, later(), w.get, [{ id: 3, total: 2 }]);
+  assert.deepEqual(report(saved).comments.map(c => [c.id, c.mapper, c.comments.length]), [[3, 'q', 1]]);
 });
 
 test('themes: real comments from validators', () => {

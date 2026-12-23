@@ -26,6 +26,7 @@
     <p id="status" role="status">Choose a project.</p>
     <p id="facts" class="small"></p>
     <p id="updated" class="small"></p>
+    <p id="limit" class="mark wait" hidden></p>
     <p id="key" class="small" hidden>On the map, yellow tasks need a second look. White ones are the random tasks.</p>
     <div id="body" hidden>
       <section>
@@ -155,9 +156,12 @@ function drawProject() {
   $('status').replaceChildren(linkTo('https://tasks.hotosm.org/projects/' + p.id, p.name));
   const t = p.totals;
   $('facts').textContent = [p.organisation, plural(t.tasks, 'task'), p.mapped + '% mapped', p.validated + '% validated',
-    t.validated && p.complete ? 'validators uploaded changes in ' + Math.round(100 * t.edited / t.validated) + '% of the tasks they accepted' : ''].filter(Boolean).join(' · ');
-  $('updated').textContent = freshness(p.updated) + (p.complete ? '' : '. Still collecting: ' + p.read + ' of ' + plural(t.tasks, 'task') + ' read. Two of the three warning signs need the full data, so this list will grow.');
-  $('againtitle').textContent = again.length ? 'Tasks to check again (' + again.length + ')' : 'No tasks with warning signs';
+    t.validated && p.matched ? 'validators uploaded changes in ' + Math.round(100 * t.edited / t.validated) + '% of the tasks they accepted' : ''].filter(Boolean).join(' · ');
+  $('updated').textContent = freshness(p.updated) + (p.complete ? '' : '. Still collecting: the history of ' + p.read + ' of ' + plural(t.tasks, 'task') + ' is read, the uploads may be missing. Two of the three warning signs need the full data, so this list will grow.');
+  $('limit').hidden = !p.complete || p.matched;
+  $('limit').textContent = p.sandbox ? 'This is a sandbox project: its uploads are practice and not in the real OSM. So this page can only show rejected tasks and what validators wrote.'
+    : 'Most tasks have no upload with this project’s hashtag, so uploads can’t be matched to tasks. This page can only show rejected tasks and what validators wrote.';
+  $('againtitle').textContent = again.length ? 'Tasks to check again (' + again.length + ')' : p.complete ? 'No tasks with warning signs' : 'No tasks with warning signs yet';
   $('learntext').textContent = p.themes.length
     ? 'From what validators wrote in this project. Most common first. Only comments in English, and a few words in other languages, are sorted.'
     : 'Validators wrote nothing here that points to a training need. That says little: many validators fix problems without a comment.';
@@ -193,7 +197,7 @@ function show(task) {
 }
 
 async function openProject(id) {
-  $('body').hidden = $('key').hidden = true;
+  $('body').hidden = $('key').hidden = $('limit').hidden = true;
   $('facts').textContent = $('updated').textContent = '';
   if (!/^\d+$/.test(id)) { $('status').textContent = 'Type a project number, for example 71055.'; return; }
   history.replaceState(null, '', '?id=' + id + location.hash);

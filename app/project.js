@@ -2,10 +2,13 @@
 const TM = 'https://tasking-manager-production-api.hotosm.org/api/v2/projects/';
 const OSM = 'https://api.openstreetmap.org/api/0.6/';
 const AGENT = 'osm-comment-alerts/1.0 (https://adiatmad.github.io/osm-comment-alerts/)';
-const MIN = 6e4, DAY = 864e5;
+const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
 
 // Below this, a validator hardly had time to look. See "Which warning signs" in the README.
 const THIN_SECONDS = 15;
+
+// Raise this when the saved copies need to be read again.
+const VERSION = 2;
 
 const THEMES = {
   missing: /\bmissing|unmapped|not (yet )?mapped|more (new )?buildings|more mapping|\badded (and aligned|(mroe|more|some|a few|\d+)( more)?|buildings)|manquant|faltan|belum dipetakan/i,
@@ -31,12 +34,12 @@ async function getJson(url, tries = 4) {
 }
 
 /** Brings the saved copy of a project up to date. Stops at the deadline and goes on in the next run. */
-async function collect(id, saved, deadline, get = getJson) {
-  const state = saved || { id, events: {}, changesets: {}, talks: {} };
+async function collect(id, saved, deadline, get = getJson, extra = []) {
+  const state = saved?.version === VERSION ? saved : { version: VERSION, id, events: {}, changesets: {}, talks: {}, asked: {} };
   const summary = await get(TM + id + '/queries/summary/');
   if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone) await collectTasks(id, state, summary, deadline, get);
   // OSM is sometimes too busy. What was read so far is kept, and the next run goes on from there.
-  await collectChangesets(id, state, deadline, get).catch(e => console.warn('Project ' + id + ', changesets: ' + e.message));
+  if (state.info && !state.info.sandbox) await collectUploads(id, state, deadline, get, extra).catch(e => console.warn('Project ' + id + ', uploads: ' + e.message));
   return state;
 }
 
@@ -45,7 +48,8 @@ async function collectTasks(id, state, summary, deadline, get) {
   state.info = {
     name: summary.projectInfo?.name || 'Project ' + id, organisation: summary.organisationName || '', status: summary.status,
     created: summary.created + 'Z', changed: summary.lastUpdated + 'Z', mapped: summary.percentMapped, validated: summary.percentValidated,
-    imagery: summary.imagery || '', box: full.aoiBBOX,
+    // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
+    imagery: summary.imagery || '', sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
   };
   state.tasks = full.tasks.features.map(f => ({ id: f.properties.taskId, status: f.properties.taskStatus, ring: ringOf(f.geometry) }));
   const latest = (await get(TM + id + '/activities/latest/')).activity;
@@ -66,6 +70,7 @@ function compact(history) {
     const at = h.actionDate, by = h.actionBy;
     if (h.action === 'STATE_CHANGE') return { what: h.actionText, by, at };
     if (/LOCKED_FOR_VALIDATION/.test(h.action) && h.actionText) return { what: 'CHECK', by, at, sec: seconds(h.actionText) };
+    if (/LOCKED_FOR_MAPPING/.test(h.action)) return { what: 'MAP', by, at };
     if (h.action === 'COMMENT') return { what: 'SAID', by, at, text: plain(h.actionText) };
     return null;
   }).filter(Boolean).sort((a, b) => (a.at < b.at ? -1 : 1));
@@ -89,65 +94,89 @@ function ringOf(geometry) {
   return polygon[0].map(([lon, lat]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]);
 }
 
-/** OSM can't search by hashtag, but it can search the project's area from the first day on. */
-async function collectChangesets(id, state, deadline, get) {
-  if (!state.info?.box) return;
+/**
+ * OSM can't search by hashtag, and is too slow when asked for an area. But the Tasking Manager says who worked
+ * in the project and when, so each person's uploads around those times are enough.
+ */
+async function collectUploads(id, state, deadline, get, extra) {
   const tag = new RegExp('#hotosm-project-' + id + '(?!\\d)', 'i');
-  const first = new Date(state.info.created) - DAY;
-  const last = state.info.status === 'ARCHIVED' ? Math.min(Date.now(), +new Date(state.info.changed) + 3 * DAY) : Date.now();
-  const read = async (from, to, onPage) => {
-    while (to > from) {
-      if (Date.now() > deadline) return false;
-      // One month at a time: OSM gives up on longer periods.
-      const since = Math.max(from, to - 30 * DAY);
-      const page = (await get(OSM + 'changesets.json?limit=100&bbox=' + state.info.box.join(',') + '&time=' + iso(since) + ',' + iso(to))).changesets;
-      page.filter(c => tag.test((c.tags?.comment || '') + ' ' + (c.tags?.hashtags || ''))).forEach(c => {
-        state.changesets[c.id] = { by: c.user || '', from: c.created_at, to: c.closed_at || c.created_at, talks: c.comments_count,
-          box: c.min_lon === undefined ? null : [c.min_lon, c.min_lat, c.max_lon, c.max_lat], about: plain((c.tags?.comment || '').replace(/#\S+/g, '')).slice(0, 140) };
-      });
-      const oldest = page.length && +new Date(page.at(-1).created_at);
-      to = page.length < 100 || oldest >= to ? since : oldest;
-      onPage?.(to);
-    }
-    return true;
+  const waiting = periods(state.events).filter(p => state.asked[p.by + p.from] !== p.to);
+  const keep = c => {
+    state.changesets[c.id] = { by: c.user || '', from: c.created_at, to: c.closed_at || c.created_at, talks: c.comments_count,
+      box: c.min_lon === undefined ? null : [c.min_lon, c.min_lat, c.max_lon, c.max_lat], about: plain((c.tags?.comment || '').replace(/#\S+/g, '')).slice(0, 140) };
   };
-  if (state.readTo && state.readTo < last && await read(state.readTo - DAY / 12, last)) state.readTo = last;
-  if (!state.readTo) { state.readTo = last; state.readFrom = last; }
-  if (!state.changesetsDone) state.changesetsDone = await read(first, state.readFrom, to => { state.readFrom = to; });
-  for (const [cid, c] of Object.entries(state.changesets)) {
-    if (!c.talks || state.talks[cid]?.count === c.talks) continue;
+  await Promise.all([1, 2, 3].map(async () => {
+    while (waiting.length && Date.now() < deadline) {
+      const p = waiting.shift();
+      for (let to = p.to; to > p.from;) {
+        const url = OSM + 'changesets.json?limit=100&display_name=' + encodeURIComponent(p.by) + '&time=' + iso(p.from) + ',' + iso(to);
+        // Renamed and deleted accounts are not found.
+        const page = (await get(url).catch(e => { if (e.final) return { changesets: [] }; throw e; })).changesets;
+        page.filter(c => tag.test((c.tags?.comment || '') + ' ' + (c.tags?.hashtags || ''))).forEach(keep);
+        const oldest = page.length && +new Date(page.at(-1).created_at);
+        to = page.length < 100 || oldest >= to ? 0 : oldest;
+      }
+      state.asked[p.by + p.from] = p.to;
+    }
+  }));
+  state.uploadsDone = Boolean(state.tasksDone) && !waiting.length;
+
+  // The hourly comments may already know more than an older reading.
+  const talks = Object.fromEntries(Object.entries(state.changesets).map(([cid, c]) => [cid, c.talks]));
+  extra.forEach(c => { talks[c.id] = Math.max(c.total || 0, talks[c.id] || 0); });
+  for (const [cid, count] of Object.entries(talks)) {
+    if (!count || state.talks[cid]?.count >= count) continue;
     if (Date.now() > deadline) break;
     const full = (await get(OSM + 'changeset/' + cid + '.json?include_discussion=true')).changeset;
-    state.talks[cid] = { count: c.talks, comments: (full.comments || []).filter(m => m.visible !== false).map(m => ({ id: m.id, by: m.user || '', time: m.date, text: plain(m.text) })) };
+    if (!state.changesets[cid]) keep(full);
+    state.talks[cid] = { count, comments: (full.comments || []).filter(m => m.visible !== false).map(m => ({ id: m.id, by: m.user || '', time: m.date, text: plain(m.text) })) };
   }
+}
+
+/** When each person worked here. Times less than three days apart become one period, to ask OSM as little as possible. */
+function periods(events, now = Date.now()) {
+  const times = {}, out = [];
+  Object.values(events).forEach(t => t.list.forEach(e => { if (e.by && e.what !== 'SAID') (times[e.by] ??= []).push(+new Date(e.at)); }));
+  for (const [by, list] of Object.entries(times)) {
+    let last;
+    list.sort((a, b) => a - b).forEach(at => {
+      const from = Math.floor((at - HOUR) / HOUR) * HOUR, to = Math.min(Math.ceil((at + DAY) / HOUR) * HOUR, Math.ceil(now / HOUR) * HOUR);
+      if (last && from - last.to < 3 * DAY) last.to = to; else out.push(last = { by, from, to });
+    });
+  }
+  return out;
 }
 
 function iso(time) { return new Date(time).toISOString().slice(0, 19) + 'Z'; }
 
 /** What the page shows. Pure: same input, same answer. "extra" are commented changesets found by hashtag, also outside the area. */
 function report(state, extra = []) {
-  const complete = Boolean(state.tasksDone && state.changesetsDone);
+  const { sandbox } = state.info, complete = Boolean(state.tasksDone && (sandbox || state.uploadsDone));
   const uploads = Object.values(state.changesets).filter(c => c.box);
   const share = shares(state.events);
   const themes = Object.fromEntries(Object.keys(THEMES).map(key => [key, { tasks: new Set(), quotes: [] }]));
+  // If most tasks seem to have no upload, the uploads are somewhere else or lost their hashtag. Then these signs mean nothing.
+  const touched = box => uploads.filter(c => c.box[0] <= box[2] && c.box[2] >= box[0] && c.box[1] <= box[3] && c.box[3] >= box[1]);
+  const done = state.tasks.filter(t => ['MAPPED', 'VALIDATED'].includes(t.status));
+  const matched = complete && !sandbox && done.filter(t => touched(boxOf(t.ring)).length).length >= done.length / 2;
   let edited = 0, validated = 0, rejected = 0;
 
   const tasks = state.tasks.map(task => {
-    const list = state.events[task.id]?.list || [], box = boxOf(task.ring), why = [];
+    const list = state.events[task.id]?.list || [], why = [];
     const checks = list.filter(e => e.what === 'CHECK');
     const accepted = list.findLast(e => e.what === 'VALIDATED');
     const checkers = new Set(list.filter(e => ['CHECK', 'VALIDATED', 'INVALIDATED'].includes(e.what)).map(e => e.by));
     const mappers = new Set(list.filter(e => e.what === 'MAPPED').map(e => e.by));
-    const here = uploads.filter(c => c.box[0] <= box[2] && c.box[2] >= box[0] && c.box[1] <= box[3] && c.box[3] >= box[1]);
+    const here = touched(boxOf(task.ring));
 
-    if (complete && ['MAPPED', 'VALIDATED'].includes(task.status) && !here.length) why.push({ sign: 'empty' });
+    if (matched && ['MAPPED', 'VALIDATED'].includes(task.status) && !here.length) why.push({ sign: 'empty' });
     if (task.status === 'VALIDATED' && accepted) {
       validated++;
       const from = new Date(checks[0]?.at || accepted.at) - 5 * MIN, to = +new Date(accepted.at) + 60 * MIN;
       const changed = here.some(c => checkers.has(c.by) && new Date(c.to) >= from && new Date(c.from) <= to);
       if (changed) edited++;
       const sec = checks.reduce((sum, e) => sum + share.get(e).sec, 0);
-      if (complete && !changed && sec < THIN_SECONDS) why.push({ sign: 'thin', sec: Math.round(sec), together: Math.max(1, ...checks.map(e => share.get(e).size)) });
+      if (matched && !changed && sec < THIN_SECONDS) why.push({ sign: 'thin', sec: Math.round(sec), together: Math.max(1, ...checks.map(e => share.get(e).size)) });
     }
     const no = list.findLast(e => e.what === 'INVALIDATED');
     if (no) {
@@ -177,7 +206,7 @@ function report(state, extra = []) {
     }
   }
   return {
-    id: state.id, ...state.info, box: undefined, complete, read: Object.keys(state.events).length, tasks,
+    id: state.id, ...state.info, complete, matched, read: Object.keys(state.events).length, tasks,
     totals: { tasks: tasks.length, validated, edited, rejected, uploads: Object.keys(state.changesets).length },
     themes: Object.entries(themes).filter(([, t]) => t.tasks.size).sort((a, b) => b[1].tasks.size - a[1].tasks.size)
       .map(([name, t]) => ({ name, count: t.tasks.size, quotes: t.quotes.sort((a, b) => (a.time < b.time ? 1 : -1)).slice(0, 4) })),
@@ -206,4 +235,4 @@ function boxOf(ring) {
 
 function cut(text, max) { return text.length > max ? text.slice(0, max).trimEnd() + '…' : text; }
 
-module.exports = { collect, report, compact, plain, THEMES };
+module.exports = { collect, report, periods, compact, plain, THEMES };

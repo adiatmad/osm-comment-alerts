@@ -121,9 +121,10 @@ async function buildProjects(changesets, write) {
     try {
       const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
       // Every project gets a fair share of the time that is left.
-      const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i));
+      const extra = changesets.filter(c => c.tags.includes('hotosm-project-' + id));
+      const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i), undefined, extra);
       fs.writeFileSync(file, JSON.stringify(state));
-      result = { ...report(state, changesets.filter(c => c.tags.includes('hotosm-project-' + id))), updated: new Date().toISOString() };
+      result = { ...report(state, extra), updated: new Date().toISOString() };
     } catch (e) {
       console.warn('Project ' + id + ': ' + e.message);
       try { result = readPage('projects/' + id + '.json'); } catch (again) { console.warn(again.message); }

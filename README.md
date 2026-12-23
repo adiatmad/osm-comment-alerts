@@ -28,6 +28,8 @@ Remove projects you no longer need. Each one costs the Tasking Manager some work
 | Little sign of a check | Validated in under 15 seconds, and the validator changed nothing. When many tasks were opened together, the time is shared between them | The mapping may still be fine |
 | Rejected before | A validator sent it back once | It may be solved long ago |
 
+Two of the signs need uploads. The page leaves them out for sandbox projects, whose uploads are practice, and for projects where most uploads lack the project's hashtag.
+
 These were chosen by testing, not by guessing. In December 2026 we compared 857 tasks from four projects with what validators decided:
 
 - **Fast mapping, no upload by the mapper, and new mappers did not predict a rejection.** Of 59 tasks mapped in under a minute, none were rejected. Mappers who had joined less than 30 days before had 1.4% of their tasks rejected, others 3.4%. So the page doesn't use these signs.
@@ -110,7 +112,7 @@ Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.or
 
 **The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 30 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
 
-**The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager and all changesets in the project's area from OSM, then only what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
+**The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 
