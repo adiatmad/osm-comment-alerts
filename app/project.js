@@ -34,7 +34,7 @@ async function getJson(url, tries = 4) {
 async function collect(id, saved, deadline, get = getJson, extra = []) {
   const state = saved?.version === VERSION ? saved : { version: VERSION, id, events: {}, changesets: {}, talks: {}, asked: {} };
   const summary = await get(TM + id + '/queries/summary/');
-  if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone || !state.days) await collectTasks(id, state, summary, deadline, get);
+  if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone || !state.days || !state.info.validateLevel) await collectTasks(id, state, summary, deadline, get);
   state.asks = questionsIn((await get(TM + id + '/comments/')).chat || []);
   // OSM is sometimes too busy. What was read so far is kept, and the next run goes on from there.
   if (state.info && !state.info.sandbox) await collectUploads(id, state, deadline, get, extra).catch(e => console.warn('Project ' + id + ', uploads: ' + e.message));
@@ -47,7 +47,7 @@ async function collectTasks(id, state, summary, deadline, get) {
     name: summary.projectInfo?.name || 'Project ' + id, organisation: summary.organisationName || '', status: summary.status,
     created: summary.created + 'Z', changed: summary.lastUpdated + 'Z', mapped: summary.percentMapped, validated: summary.percentValidated,
     // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
-    imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
+    imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', validateLevel: full.validationPermissionLevelId || 1, sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
   };
   state.tasks = full.tasks.features.map(f => ({ id: f.properties.taskId, status: f.properties.taskStatus, ring: ringOf(f.geometry) }));
   const latest = (await get(TM + id + '/activities/latest/')).activity;

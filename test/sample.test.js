@@ -38,7 +38,7 @@ test('range: it holds the truth in at least 95 of 100 samples', () => {
 test('advice', () => {
   const s = sampleOf(tasks, 7, 20), of = (...n) => adviceOf(s, answer(s, ...n), 214);
   assert.equal(of(0, 5).says, undefined, 'too early to say anything');
-  assert.match(of(0, 20).says, /^Up to \d+ of 214 tasks could still have one/);
+  assert.match(of(0, 20).says, /up to \d+ of 214 tasks could still have one/);
   assert.match(of(0, 20).todo, /close the project/);
   assert.match(of(2, 18).todo, /Fix these tasks, then check more/);
   assert.match(of(5, 15).todo, /Validate the project again/);

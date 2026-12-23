@@ -29,7 +29,8 @@ test('validators: a queue that grows, but not after a single mapathon day', () =
 test('the advice fits who may validate', () => {
   const p = { counts: { waiting: 5 }, pace: { waits: waits(5, 20) } };
   assert.match(steps(project({ ...p, whoValidates: 'TEAMS' }))[0].act, /teams/);
-  assert.match(steps(project({ ...p, whoValidates: 'ANY' }))[0].act, /beginners/);
+  assert.match(steps(project({ ...p, validateLevel: 2 }))[0].act, /from intermediate mapper level/);
+  assert.match(steps(project({ ...p, validateLevel: 1 }))[0].act, /beginners/);
 });
 
 test('stalled: 30 quiet days, and more than a few tasks left', () => {
@@ -42,7 +43,12 @@ test('finished: check a sample first, bad imagery does not block it', () => {
   const s = steps(project({ counts: { validated: 98, open: 0, cloudy: 2 } }))[0];
   assert.deepEqual([s.kind, s.title], ['close', 'Check a sample, then close the project']);
   assert.match(s.why, /2 tasks could not be mapped because of bad imagery/);
-  assert.deepEqual(steps(project({ sandbox: true, counts: { open: 0 } })).map(x => x.title), ['Nothing to do']);
+  assert.deepEqual(kinds(project({ askCount: 1, counts: { open: 0 } })), ['answer', 'close'], 'an open comment can be about the quality, so it comes first');
+});
+
+test('sandbox: practice needs no validators', () => {
+  const s = steps(project({ sandbox: true, askCount: 1, counts: { waiting: 191 }, pace: { waits: waits(191, 195) } }));
+  assert.deepEqual(s.map(x => x.title), ['Archive it when the training is over']);
 });
 
 test('archived: about sharing the data, never about finding people', () => {
@@ -76,7 +82,7 @@ test('facts: no estimate from too little work, and a note about a single validat
 
 test('the list: who needs somebody first, archived last', () => {
   const p = (id, kind, size, status = 'PUBLISHED') => ({ id, status, step: { kind, size } });
-  assert.deepEqual([p(1, 'close', 9, 'ARCHIVED'), p(2, 'go', 0), p(3, 'validators', 5), p(4, 'validators', 50), p(5, 'close', 9)].sort(byUrgency).map(x => x.id), [4, 3, 5, 2, 1]);
+  assert.deepEqual([p(1, 'close', 9, 'ARCHIVED'), p(2, 'go', 0), p(3, 'validators', 5), p(4, 'validators', 50), p(5, 'close', 9), p(6, 'answer', 1, 'ARCHIVED')].sort(byUrgency).map(x => x.id), [4, 3, 6, 5, 2, 1]);
 });
 
 test('the feed only hears about a change', () => {

@@ -33,6 +33,14 @@ function steps(p) {
   const finished = !left && !c.waiting, link = TM + p.id;
   const cloudy = c.cloudy ? ' ' + plural(c.cloudy, 'task') + ' could not be mapped because of bad imagery.' : '';
 
+  if (p.sandbox) {
+    return [{
+      kind: 'go', title: archived ? 'Nothing to do' : 'Archive it when the training is over', size: 0,
+      why: 'This is a sandbox project: its uploads are practice and not in the real OSM. ' + (finished ? 'All tasks are validated.' : plural(left + c.waiting, 'task') + (left + c.waiting === 1 ? ' is' : ' are') + ' not validated, which only matters while people are learning.'),
+      rule: 'Shown for every sandbox project.',
+    }];
+  }
+  if (p.askCount && (archived || finished)) out.push(answerStep(p));
   if (archived) {
     out.push(finished ? {
       kind: 'close', title: 'Check a sample before you share the data',
@@ -63,22 +71,15 @@ function steps(p) {
           + (old ? (late === 1 ? 'One has' : late + ' have') + ' waited more than ' + LIMITS.waitDays + ' days, the oldest ' + oldest + ' days.'
             : period + ', people mapped ' + pace.mapped + ' and validated ' + (pace.validated || 'none') + '.'),
         act: /TEAM/.test(p.whoValidates) ? 'Only the project’s teams can validate. Ask those teams, or add another one in the project settings.'
-          : p.whoValidates === 'ANY' ? 'Every user may validate, beginners too. Ask experienced validators directly, and consider limiting who can validate.'
-            : 'Ask people who have validated before. The project settings show who is allowed to.',
+          : p.validateLevel > 1 ? 'Everybody from ' + (p.validateLevel === 2 ? 'intermediate' : 'advanced') + ' mapper level can validate, so you can ask widely.'
+            : 'Everybody can validate, beginners too. Ask experienced people directly, and consider raising the level in the project settings.',
         rule: 'Suggested when at least ' + LIMITS.waitTasks + ' tasks have waited more than ' + LIMITS.waitDays + ' days, or when clearing ' + LIMITS.queueTasks + ' or more waiting tasks would take longer than ' + LIMITS.queueDays + ' days at the present pace.',
         message: 'Can you help validate tasks in the Tasking Manager? Project ' + p.id + ', ' + p.name + '. ' + plural(c.waiting, 'mapped task') + ' ' + (c.waiting === 1 ? 'waits' : 'wait') + ' for validation' + (oldest > 1 ? ', the oldest for ' + oldest + ' days' : '') + '.\n' + link + '/tasks/', copy: 'Copy a message for validators',
       });
     }
   }
 
-  if (p.askCount) {
-    out.push({
-      kind: 'answer', title: p.askCount === 1 ? 'Answer one person' : 'Answer ' + p.askCount + ' people', size: p.askCount,
-      why: (p.askCount === 1 ? 'Somebody' : 'People') + ' asked the managers something, or commented from outside the project, and nobody has replied since.',
-      act: 'Read ' + (p.askCount === 1 ? 'it' : 'them') + ' below. If a comment needs no answer, ignore this.',
-      rule: 'Suggested when a project comment to #managers or #author, or an OSM comment by somebody who never worked in the project, is the last word. Only the last 180 days count.',
-    });
-  }
+  if (p.askCount && !archived && !finished) out.push(answerStep(p));
 
   if (!archived) {
     const topics = p.themes.filter(t => t.recent >= LIMITS.teachTasks && LESSONS[t.name]).slice(0, 3);
@@ -91,7 +92,7 @@ function steps(p) {
         message: 'Thank you for mapping in project ' + p.id + ', ' + p.name + '. Validators often correct the same things. Please check them before you finish a task:\n' + topics.map(t => '- ' + LESSONS[t.name][0] + ': ' + LESSONS[t.name][1]).join('\n') + '\n' + link, copy: 'Copy a message for mappers',
       });
     }
-    if (finished && !p.sandbox) {
+    if (finished) {
       out.push({
         kind: 'close', title: 'Check a sample, then close the project', size: all,
         why: (c.cloudy ? 'All other tasks' : 'All ' + plural(all, 'task')) + ' are validated.' + cloudy + ' That means somebody looked at each one, not that the mapping is right.',
@@ -99,7 +100,7 @@ function steps(p) {
       });
     }
     if (!out.length) {
-      out.push(finished ? { kind: 'go', title: 'Nothing to do', why: 'All tasks are validated. This is a sandbox project: its uploads are practice and not in the real OSM.', rule: 'Shown for finished sandbox projects.' } : {
+      out.push({
         kind: 'go', title: 'Keep going', size: 0,
         why: [left && plural(left, 'task') + ' ' + (left === 1 ? 'is' : 'are') + ' left to map', c.waiting && plural(c.waiting, 'task') + ' ' + (c.waiting === 1 ? 'waits' : 'wait') + ' for validation'].filter(Boolean).join(' and ') + '. No limit is reached.',
         rule: 'Shown when none of the other suggestions apply.',
@@ -109,10 +110,20 @@ function steps(p) {
   return out;
 }
 
+function answerStep(p) {
+  const one = p.askCount === 1;
+  return {
+    kind: 'answer', title: one ? 'Answer an open comment' : 'Answer ' + p.askCount + ' open comments', size: p.askCount,
+    why: (one ? 'It is' : 'They are') + ' addressed to the managers, or written on OpenStreetMap by somebody outside the project. Nobody has replied since.',
+    act: 'If a comment needs no answer, ignore it. A short reply still shows the OSM community that somebody is responsible.',
+    rule: 'Suggested when the last word is a project comment to #managers or #author, or an OSM comment by somebody who never worked in the project. Only the last 180 days count.',
+  };
+}
+
 /** Numbers under the bar: only what helps to judge the suggestion. */
 function facts(p) {
   const { counts: c, pace } = p, out = [];
-  if (p.status !== 'ARCHIVED' && (c.waiting || c.open || c.back)) {
+  if (p.status !== 'ARCHIVED' && !p.sandbox && (c.waiting || c.open || c.back)) {
     out.push([pace.days < 14 ? 'Since the start' : 'Last 14 days', pace.mapped + ' mapped, ' + pace.validated + ' validated']);
     if (pace.validators !== null) out.push(['People who validated in the last 14 days', String(pace.validators)]);
     if (c.waiting) out.push(['Time to clear the waiting tasks', pace.validated >= 5 ? time(c.waiting / (pace.validated / pace.days)) + ' at this pace' : 'Too little validation to say']);
@@ -122,9 +133,9 @@ function facts(p) {
 }
 
 const ORDER = ['validators', 'stalled', 'answer', 'teach', 'close', 'go'];
-/** The project that needs somebody first comes first. Archived projects can wait. */
+/** The project that needs somebody first comes first. Archived projects can wait, unless somebody waits for an answer. */
 function byUrgency(a, b) {
-  const rank = p => (p.status === 'ARCHIVED' ? 10 : 0) + ORDER.indexOf(p.step.kind);
+  const rank = p => (p.status === 'ARCHIVED' && p.step.kind !== 'answer' ? 10 : 0) + ORDER.indexOf(p.step.kind);
   return rank(a) - rank(b) || (b.step.size || 0) - (a.step.size || 0) || a.id - b.id;
 }
 

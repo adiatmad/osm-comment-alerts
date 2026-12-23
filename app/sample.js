@@ -34,7 +34,7 @@ function adviceOf(sample, answers, all) {
   const [low, high] = out.range = rangeOf(bad, done, all);
   const tasks = n => n + ' of ' + all + ' tasks';
   out.says = low === high ? (high ? tasks(high) + ' have a problem.' : 'None of the ' + all + ' tasks has a problem.')
-    : bad ? 'For the whole project that means between ' + low + ' and ' + tasks(high) + '.' : 'Up to ' + tasks(high) + ' could still have one.';
+    : bad ? 'In the whole project, probably between ' + low + ' and ' + tasks(high) + ' have one.' : 'In the whole project, up to ' + tasks(high) + ' could still have one.';
   if (bad >= 4 && bad / done >= .2) out.todo = 'Validate the project again before anybody uses the data.';
   else if (open) out.todo = 'Check the other ' + (open === 1 ? 'task' : open + ' tasks') + ' before you decide.';
   else if (bad && sample.length < LARGE && sample.length < all) out.todo = 'Fix ' + (bad === 1 ? 'this task' : 'these tasks') + ', then check more tasks to know how common it is.';

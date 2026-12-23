@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Project check · OSM comment finder</title>
-<meta name="description" content="Check a random sample of a HOT Tasking Manager project, and see what mappers need to learn.">
+<title>Projects · OSM comment finder</title>
+<meta name="description" content="What to do next in a HOT Tasking Manager project, and a random sample to check before you close it.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14v9H8l-4 4v-4H1z' fill='%230b2f3a'/%3E%3Cpath d='M4 5h8M4 8h5' stroke='%23ffd60a' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -12,190 +12,363 @@
 </head>
 <body>
 <header>
-  <nav aria-label="Pages"><a href="./">Comments</a><a href="project.html" aria-current="page">Project check</a></nav>
-  <h1>Project check</h1>
-  <p>Check a random sample of a HOT Tasking Manager project, and see what mappers need to learn.</p>
-  <form id="form">
-    <div><label for="id">Project number</label><input id="id" inputmode="numeric" autocomplete="off" placeholder="For example 71055"></div>
-    <button id="open">Open project</button>
-  </form>
-  <ul id="tags" aria-label="Projects on this page"></ul>
-</header>
-<main>
-  <div id="left">
-    <p id="status" role="status">Choose a project.</p>
-    <p id="facts" class="small"></p>
-    <p id="updated" class="small"></p>
-    <p id="limit" class="mark wait" hidden></p>
-    <p id="key" class="small" hidden>On the map, the random tasks are yellow.</p>
-    <div id="body" hidden>
-      <section>
-        <h2>Check random tasks</h2>
-        <p>Compare these tasks with the imagery. If several have problems, the trouble is in the whole project. Everybody sees the same tasks.</p>
-        <div id="result" role="status"></div>
-        <button id="copyresult" class="plain">Copy my results</button>
-        <ul id="random" class="list"></ul>
-      </section>
-      <section>
-        <h2>What to look for in a task</h2>
-        <ol class="points">
-          <li>Every building in the imagery is drawn, and nothing is drawn that isn't there.</li>
-          <li>Buildings match the project imagery. Shadows and other imagery can mislead.</li>
-          <li>Corners are square where they should be, and buildings don't share points with roads or each other.</li>
-          <li>Tags follow the project instructions.</li>
-        </ol>
-      </section>
-      <section>
-        <h2>What mappers need to learn</h2>
-        <p id="learntext"></p>
-        <div id="learn"></div>
-      </section>
-      <section>
-        <h2 id="talktitle"></h2>
-        <ul id="talk" class="list"></ul>
-      </section>
-      <section>
-        <h2>Get alerts</h2>
-        <p>The RSS feed brings new comments. Paste its address in a feed reader, such as Feedly or Thunderbird.</p>
-        <button id="feed" class="plain">Copy the RSS address</button>
-        <p>For Google Chat, copy this script and follow the <a href="https://github.com/adiatmad/osm-comment-alerts#set-it-up-about-10-minutes">setup guide</a>.</p>
-        <button id="copy" class="plain">Copy the script</button>
-      </section>
-    </div>
-    <footer>
-      <p>This page can't see whether a building was drawn correctly. Only a person who compares the task with the imagery can. <a href="https://github.com/adiatmad/osm-comment-alerts#which-warning-signs">Why there is no list of suspicious tasks</a>.</p>
-      <p>Your results stay in this browser. Data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and the <a href="https://tasks.hotosm.org">HOT Tasking Manager</a>. <a href="https://github.com/adiatmad/osm-comment-alerts">Source code</a>. Not an official OpenStreetMap or HOT service. Built with AI assistance.</p>
-    </footer>
+  <nav aria-label="Pages"><a href="./">Comments</a><a href="project.html" aria-current="page">Projects</a></nav>
+  <div id="listhead">
+    <h1>What does each project need next?</h1>
+    <p>For people who manage projects in the HOT Tasking Manager. The project that needs somebody first is on top.</p>
+    <form id="form">
+      <div><label for="id">Project number</label><input id="id" inputmode="numeric" autocomplete="off" placeholder="For example 70198"></div>
+      <button id="open" class="main">Open project</button>
+    </form>
   </div>
-  <div id="map" role="region" aria-label="Map of the tasks"></div>
+  <div id="projecthead" hidden>
+    <h1 id="name"></h1>
+    <p id="about"></p>
+  </div>
+</header>
+<p id="status" role="status">Loading…</p>
+<main id="list" hidden><ul id="projects"></ul></main>
+<main id="project" hidden>
+  <div id="step">
+    <p class="small" id="half" hidden></p>
+    <p class="small">Suggested next step</p>
+    <h2 id="title"></h2>
+    <p id="why"></p>
+    <p id="act"></p>
+    <p class="do" id="do"></p>
+    <details id="rule"><summary>Why this suggestion</summary><p></p></details>
+    <div id="bar"></div>
+    <dl id="facts"></dl>
+    <div id="also"></div>
+  </div>
+  <div id="map" role="region" aria-label="Map of the project"></div>
+  <div id="rest">
+    <section id="asks" tabindex="-1">
+      <h2>Nobody has replied yet</h2>
+      <div id="asklist"></div>
+    </section>
+    <section id="sample" tabindex="-1">
+      <h2>Is the mapping good enough?</h2>
+      <p id="samplesays"></p>
+      <p id="sampletodo"></p>
+      <ul id="bad"></ul>
+      <p class="do" id="sampledo"></p>
+    </section>
+    <section id="back">
+      <h2 id="backtitle"></h2>
+      <p>Look at these once more. A validator found a problem here before.</p>
+      <ul id="backlist" class="list"></ul>
+      <button id="moreback" class="plain" hidden>Show all of them</button>
+    </section>
+    <section>
+      <h2>What mappers need to learn</h2>
+      <p id="learntext"></p>
+      <div id="learn"></div>
+    </section>
+    <section>
+      <h2 id="talktitle"></h2>
+      <ul id="talk" class="list"></ul>
+      <button id="more" class="plain" hidden>Show all comments</button>
+    </section>
+    <section>
+      <h2>Get alerts</h2>
+      <p>The RSS feed tells you when the next step changes, and brings new comments. Paste its address in a feed reader, such as Feedly or Thunderbird.</p>
+      <button id="feed" class="plain">Copy the RSS address</button>
+      <p>For new comments in Google Chat, copy this script and follow the <a href="https://github.com/adiatmad/osm-comment-alerts#set-it-up-about-10-minutes">setup guide</a>.</p>
+      <button id="copy" class="plain">Copy the script</button>
+    </section>
+  </div>
+  <div id="check" hidden>
+    <p><a id="leave" href="#">Back to the project</a></p>
+    <p class="small" id="count"></p>
+    <h1 id="task" tabindex="-1"></h1>
+    <p id="drawn" role="status"></p>
+    <div id="answers" role="group" aria-labelledby="task">
+      <button type="button" data-answer="fine">Fine</button><button type="button" data-answer="problem">Problem</button><button type="button" data-answer="unclear">Can’t tell</button>
+    </div>
+    <p class="do"><button type="button" id="before" class="plain">Previous task</button><button type="button" id="next" class="plain">Next task</button><button type="button" id="hide" class="plain" aria-pressed="false">Hide what is drawn</button></p>
+    <details id="look"><summary>What counts as a problem</summary>
+      <ul class="points">
+        <li>A building in the imagery is not drawn, or something is drawn that isn’t there.</li>
+        <li>Buildings are clearly shifted, much too large or much too small.</li>
+        <li>Several houses are drawn as one, or one house as several.</li>
+        <li>Something the project instructions ask for is missing.</li>
+      </ul>
+    </details>
+    <p class="small" id="imagery"></p>
+    <p class="do" id="elsewhere"></p>
+  </div>
 </main>
+<footer>
+  <p>These are suggestions from public numbers. The page can’t see whether a building was drawn correctly, and it doesn’t know what you have agreed with your partners. <a href="https://github.com/adiatmad/osm-comment-alerts#how-the-next-step-is-chosen">How the next step is chosen</a>.</p>
+  <p>Your answers stay in this browser. Data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and the <a href="https://tasks.hotosm.org">HOT Tasking Manager</a>. <a href="https://github.com/adiatmad/osm-comment-alerts">Source code</a>. Not an official OpenStreetMap or HOT service. Built with AI assistance.</p>
+</footer>
 <script src="vendor/leaflet.js"></script>
 <script src="shared.js"></script>
+<script src="sample.js"></script>
 <script>
 {
-const RANDOM = 10;
-let p, random = [], map, shapes, code, answers = {};
+const TM = 'https://tasks.hotosm.org/projects/', FEW = 3;
+let p, code, sample = [], answers = {}, size = SAMPLE, at = 0;
+let map, streets, photo, states, drawn, asked = 0;
 
-const LEARN = {
-  missing: ['Finding every building', 'Validators found or added missing buildings. Practise scanning a task in rows, zoomed in.'],
-  align: ['Matching the imagery', 'Mapping was shifted or used other imagery. Show how to check the offset and the project imagery first.'],
-  square: ['Building shapes', 'Corners were not square or shapes were wrong. Show the Q key, and when a building is really round.'],
-  joined: ['Joined or overlapping features', 'Buildings shared points or overlapped. Show how to disconnect them and how to use the Issues panel.'],
-  old: ['Buildings that no longer exist', 'Old mapping was left in place. Practise comparing existing data with the imagery before drawing.'],
-  tags: ['Tags', 'Tags were wrong or missing. Go through the project’s tag list with two or three examples.'],
+const LESSONS = {
+  missing: ['Finding every building', 'Practise scanning a task in rows, zoomed in.'],
+  align: ['Matching the imagery', 'Show how to check the offset, and which imagery the project asks for.'],
+  square: ['Building shapes', 'Show the Q key, and when a building is really round.'],
+  joined: ['Joined or overlapping features', 'Show how to disconnect features and how to use the Issues panel.'],
+  old: ['Buildings that no longer exist', 'Practise comparing existing data with the imagery before drawing.'],
+  tags: ['Tags', 'Go through the project’s tag list with two or three examples.'],
 };
-const middle = ring => [(Math.min(...ring.map(r => r[0])) + Math.max(...ring.map(r => r[0]))) / 2, (Math.min(...ring.map(r => r[1])) + Math.max(...ring.map(r => r[1]))) / 2];
-const taskLink = id => 'https://tasks.hotosm.org/projects/' + p.id + '/tasks/?search=' + id;
+// One name and color for each state, everywhere: the bar is also the key of the map.
+const STATES = [['validated', 'validated'], ['waiting', 'waiting for validation'], ['back', 'sent back'], ['open', 'not mapped yet'], ['cloudy', 'bad imagery']];
+// Read from the key itself, so the map follows light and dark mode.
+const colour = name => getComputedStyle(document.querySelector('.key .' + name)).backgroundColor;
 
-function taskItem(t) {
-  const li = el('li', { id: 't' + t.id, tabIndex: -1 }, el('h3', {}, 'Task ' + t.id));
-  const at = middle(t.ring);
-  const pick = (value, text) => el('button', { type: 'button', className: 'pick', ariaPressed: String(answers[t.id] === value), onclick: () => answer(t.id, value) }, text);
-  li.append(el('p', { className: 'go' }, linkTo(taskLink(t.id), 'Open in Tasking Manager'),
-    linkTo('https://www.openstreetmap.org/edit?editor=id#' + (p.imagery === 'Bing' ? 'background=Bing&' : '') + 'map=18/' + at.map(n => n.toFixed(5)).join('/'), 'Compare with imagery'),
-    ...(map ? [el('button', { type: 'button', onclick: () => map.fitBounds(t.ring, { maxZoom: 17 }) }, 'Show on map')] : [])));
-  li.append(el('p', { className: 'go', role: 'group', ariaLabel: 'Your answer for task ' + t.id }, pick('fine', 'Fine'), pick('problem', 'Problem')));
-  return li;
+const taskLink = id => TM + p.id + '/tasks/?search=' + id;
+const boxOf = ring => [Math.min(...ring.map(r => r[1])), Math.min(...ring.map(r => r[0])), Math.max(...ring.map(r => r[1])), Math.max(...ring.map(r => r[0]))];
+const editor = ring => { const b = boxOf(ring); return 'https://www.openstreetmap.org/edit?editor=id#' + (p.imagery === 'Bing' ? 'background=Bing&' : '') + 'map=18/' + ((b[1] + b[3]) / 2).toFixed(5) + '/' + ((b[0] + b[2]) / 2).toFixed(5); };
+const button = (text, onclick, className = 'plain') => el('button', { type: 'button', className, onclick }, text);
+
+function bar(counts) {
+  const all = STATES.filter(([key]) => counts[key]);
+  const box = el('div', { className: 'bar', role: 'img', ariaLabel: all.map(([key, text]) => counts[key] + ' ' + text).join(', ') });
+  all.forEach(([key]) => box.append(Object.assign(el('span', { className: key }), { style: 'flex-grow:' + counts[key] })));
+  return box;
 }
 
-function answer(id, value) {
-  if (answers[id] === value) delete answers[id]; else answers[id] = value;
-  try { localStorage.setItem('check-' + p.id, JSON.stringify(answers)); } catch (e) { /* private window: answers last until the page closes */ }
-  document.querySelectorAll('#t' + id + ' .pick').forEach(b => { b.ariaPressed = String((b.textContent === 'Fine' ? 'fine' : 'problem') === answers[id]); });
-  drawResult();
+/* The list */
+
+async function openList() {
+  document.title = 'Projects · OSM comment finder';
+  let list;
+  try { list = await load('projects.json'); } catch (e) { $('status').textContent = 'The projects could not be loaded. Check your connection and reload the page.'; return; }
+  $('status').textContent = list.length ? '' : 'No projects yet. Add one in projects.txt.';
+  $('projects').replaceChildren(...list.map(x => el('li', {},
+    el('div', {}, el('h2', {}, el('a', { href: '?id=' + x.id }, x.name)), el('p', { className: 'small' }, [x.id, x.organisation, x.status === 'ARCHIVED' && 'archived'].filter(Boolean).join(' · ')), bar(x.counts)),
+    el('div', {}, el('p', { className: 'need' }, x.step.title), el('p', {}, x.step.why), el('p', { className: 'small' }, freshness(x.updated) + (x.complete ? '' : '. Not fully read yet.'))))));
+  $('list').hidden = false;
 }
 
-const count = list => ({ done: list.filter(t => answers[t.id]).length, bad: list.filter(t => answers[t.id] === 'problem').length, all: list.length });
+/* One project */
 
-function drawResult() {
-  const c = count(random);
-  $('result').replaceChildren(el('p', {}, 'You checked ' + c.done + ' of ' + plural(c.all, 'task') + (c.done ? '. ' + c.bad + (c.bad === 1 ? ' has' : ' have') + ' a problem.' : '.')));
+async function openProject(id) {
+  $('listhead').hidden = true; $('projecthead').hidden = false;
+  $('name').textContent = 'Project ' + id;
+  $('status').textContent = 'Loading project ' + id + '…';
+  try { p = await load('projects/' + id + '.json'); } catch (e) {
+    $('status').replaceChildren(...(e.status === 404 ? ['This page doesn’t follow project ' + id + ' yet. Add its number on a new line in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), ' and select Commit changes. It appears within about an hour. Without access to the repository, GitHub sends your change as a suggestion.'] : ['The project could not be loaded. Check your connection and reload the page.']));
+    return;
+  }
+  try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }
+  // Whoever checked more than the first tasks before gets the larger sample again.
+  if (sampleOf(p.tasks, p.id, LARGE).slice(SAMPLE).some(t => answers[t.id])) size = LARGE;
+  sample = sampleOf(p.tasks, p.id, size);
+  $('status').textContent = '';
+  drawProject();
+  $('project').hidden = false;
+  if (window.L) drawMap();
+  follow();
 }
 
-/** The same random tasks for everybody, so a team can compare results. */
-function pickRandom(list) {
-  const mix = n => { let h = Math.imul(n ^ p.id, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ (h >>> 13)) >>> 0; };
-  return [...list].sort((a, b) => mix(a.id) - mix(b.id)).slice(0, RANDOM).sort((a, b) => a.id - b.id);
+function actions(s, first) {
+  const out = [], look = first ? 'main' : 'plain';
+  if (s.message) { const b = button(s.copy, () => copy(b, s.message), look); out.push(b); }
+  if (s.kind === 'close' && sample.length) out.push(button(sample.some(t => answers[t.id]) ? 'Continue the check' : 'Check ' + plural(sample.length, 'random task'), () => { location.hash = 'check'; }, look));
+  if (s.kind === 'answer') out.push(button('Read ' + (p.askCount === 1 ? 'it' : 'them'), () => goTo('asks'), look));
+  return out;
 }
 
 function drawProject() {
-  random = pickRandom(p.tasks.filter(t => t.status === 'VALIDATED'));
-  try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }
+  const [first, ...others] = p.steps;
+  document.title = p.name + ' · Projects';
+  $('name').textContent = p.name;
+  $('about').textContent = [p.id, p.organisation, p.status === 'ARCHIVED' && 'archived', plural(p.tasks.length, 'task'), freshness(p.updated)].filter(Boolean).join(' · ');
+  $('half').hidden = p.complete;
+  $('half').textContent = 'Still reading this project: the history of ' + p.read + ' of ' + plural(p.tasks.length, 'task') + ' is known. The suggestion can change.';
+  $('title').textContent = first.title;
+  $('why').textContent = first.why;
+  $('act').textContent = first.act || '';
+  $('do').replaceChildren(...actions(first, true), linkTo(TM + p.id, 'Open in Tasking Manager'));
+  $('rule').lastElementChild.textContent = first.rule;
+  $('bar').replaceChildren(bar(p.counts), el('ul', { className: 'key' }, ...STATES.filter(([key]) => p.counts[key]).map(([key, text]) => el('li', {}, el('span', { className: key }), el('b', {}, String(p.counts[key])), ' ' + text))));
+  $('facts').replaceChildren(...p.facts.map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
+  $('also').replaceChildren(...(others.length ? [el('h3', {}, 'Also'), ...others.map(s => el('div', {}, el('p', {}, el('b', {}, s.title + '. '), s.why), el('p', { className: 'do' }, ...actions(s))))] : []));
 
-  document.title = p.name + ' · Project check';
-  $('status').replaceChildren(linkTo('https://tasks.hotosm.org/projects/' + p.id, p.name));
-  const t = p.totals;
-  $('facts').textContent = [p.organisation, plural(t.tasks, 'task'), p.mapped + '% mapped', p.validated + '% validated',
-    t.validated && p.matched ? 'validators uploaded changes in ' + Math.round(100 * t.edited / t.validated) + '% of the tasks they accepted' : ''].filter(Boolean).join(' · ');
-  $('updated').textContent = freshness(p.updated) + (p.complete ? '' : '. Still collecting: the history of ' + p.read + ' of ' + plural(t.tasks, 'task') + ' is read.');
-  $('limit').hidden = !p.sandbox;
-  $('limit').textContent = p.sandbox ? 'This is a sandbox project: its uploads are practice and not in the real OSM. So this page can only show what validators wrote.'
-    : '';
-  $('learntext').textContent = p.themes.length
-    ? 'From what validators wrote in this project. Most common first. Only comments in English, and a few words in other languages, are sorted.'
-    : 'Validators wrote nothing here that points to a training need. That says little: many validators fix problems without a comment.';
-  $('learn').replaceChildren(...p.themes.flatMap(theme => [
-    el('h3', { style: 'margin:20px 0 0' }, LEARN[theme.name][0] + ' (' + theme.count + ')'), el('p', {}, LEARN[theme.name][1]),
-    ...theme.quotes.map(q => el('blockquote', {}, q.text, el('br'), q.task ? linkTo(taskLink(q.task), 'Task ' + q.task) : linkTo(OSM + q.changeset, 'Changeset ' + q.changeset))),
-  ]));
+  $('asks').hidden = !p.asks.length;
+  $('asklist').replaceChildren(...p.asks.map(a => el('blockquote', {}, a.text, el('br'), linkTo(a.changeset ? OSM + a.changeset : TM + p.id + '#questionsAndComments', a.changeset ? 'Comment on changeset ' + a.changeset : 'Question on the project page'), ' ' + ago(a.time))));
+  drawSample();
+  $('back').hidden = !p.sentBack.length;
+  $('backtitle').textContent = 'Tasks that were sent back (' + p.sentBack.length + ')';
+  drawSentBack(FEW);
+
+  const topics = p.themes.slice(0, 3), shown = new Set();
+  $('learntext').textContent = topics.length ? 'From what validators wrote in this project, the most common first. Only comments in English, and a few words in other languages, are sorted.'
+    : 'Validators wrote nothing here that points to a training need. That is no proof of good mapping: many fix problems without a comment.';
+  $('learn').replaceChildren(...topics.flatMap(t => [el('h3', {}, LESSONS[t.name][0] + ' (' + t.count + ')'), el('p', {}, LESSONS[t.name][1]),
+    ...t.quotes.filter(q => !shown.has(q.text)).slice(0, 2).map(q => (shown.add(q.text),  el('blockquote', {}, q.text, el('br'), q.task ? linkTo(taskLink(q.task), 'Task ' + q.task) : linkTo(OSM + q.changeset, 'Changeset ' + q.changeset))))]));
   $('talktitle').textContent = 'Comments on OpenStreetMap, all time (' + p.comments.reduce((n, c) => n + c.comments.length, 0) + ')';
-  $('talk').replaceChildren(...(p.comments.length ? p.comments.map(c => entry(c, map)) : [el('li', {}, 'Nobody has commented on this project’s changesets.')]));
+  $('talk').replaceChildren(...(p.comments.length ? p.comments.slice(0, FEW).map(c => entry(c)) : [el('li', {}, 'Nobody has commented on this project’s changesets.')]));
+  $('more').hidden = p.comments.length <= FEW;
   $('copy').textContent = 'Copy the script for #hotosm-project-' + p.id;
-  $('body').hidden = false;
-  $('key').hidden = !map;
-  $('random').replaceChildren(...random.map(taskItem));
-  drawResult();
-  if (!map) return;
-  shapes.clearLayers();
-  const colour = task => (random.includes(task) ? '#ffd60a' : null);
-  [...p.tasks].sort((a, b) => Boolean(colour(a)) - Boolean(colour(b))).forEach(task => L.polygon(task.ring, { color: '#0b2f3a', weight: colour(task) ? 2 : .7, fillColor: colour(task) || '#0b2f3a', fillOpacity: colour(task) ? .75 : .06 })
-    .bindTooltip('Task ' + task.id + (random.includes(task) ? ': random' : ''))
-    .on('click', () => show(task)).addTo(shapes));
-  // Tasks can be tiny on the map of a whole project, so the ones that matter also get a dot.
-  random.forEach(task => L.circleMarker(middle(task.ring), { radius: 6, weight: 2, color: '#0b2f3a', fillColor: colour(task), fillOpacity: 1 })
-    .bindTooltip('Task ' + task.id + ': random').on('click', () => show(task)).addTo(shapes));
-  map.fitBounds(p.tasks.map(task => middle(task.ring)), { padding: [30, 30] });
 }
 
-function show(task) { goTo('t' + task.id); }
+/** Validators often send several tasks back with the same words. Those stand together. */
+function drawSentBack(limit) {
+  const groups = Object.groupBy ? Object.values(Object.groupBy(p.sentBack, t => t.is + (t.text || ''))) : p.sentBack.map(t => [t]);
+  $('backlist').replaceChildren(...groups.slice(0, limit).map(list => el('li', {},
+    el('p', {}, ...list.map(t => el('a', { href: taskLink(t.id), target: '_blank', rel: 'noopener', className: 'number' }, 'Task ' + t.id)), 'now ' + Object.fromEntries(STATES)[list[0].is]),
+    el('p', { className: 'said' }, list[0].text ? '“' + list[0].text + '”' : 'The validator left no comment.'))));
+  $('moreback').hidden = groups.length <= limit;
+}
 
-async function openProject(id) {
-  $('body').hidden = $('key').hidden = $('limit').hidden = true;
-  $('facts').textContent = $('updated').textContent = '';
-  if (!/^\d+$/.test(id)) { $('status').textContent = 'Type a project number, for example 71055.'; return; }
-  history.replaceState(null, '', '?id=' + id + location.hash);
-  $('status').textContent = 'Loading project ' + id + '…';
+function drawSample() {
+  const all = p.counts.validated, a = adviceOf(sample, answers, all), begun = a.done + a.unclear;
+  $('sample').hidden = !sample.length || p.sandbox;
+  const unclear = a.unclear ? ' In ' + plural(a.unclear, 'more task') + ' you couldn’t tell.' : '';
+  $('samplesays').textContent = !begun ? 'The numbers can’t tell. Compare ' + plural(sample.length, 'random task') + ' with the imagery, and the page works out what that means for all ' + all + ' validated tasks. Everybody gets the same tasks.'
+    : 'You checked ' + plural(a.done, 'task') + ': ' + (a.bad ? a.bad + (a.bad === 1 ? ' has' : ' have') + ' a problem.' : 'no problem found.') + unclear + ' ' + (a.says || 'That is too few to say something about the whole project.');
+  $('sampletodo').textContent = begun ? a.todo || 'Check ' + plural(a.open, 'more task') + ' before you decide.' : '';
+  $('bad').replaceChildren(...sample.filter(t => answers[t.id] === 'problem').map(t => el('li', {}, linkTo(taskLink(t.id), 'Task ' + t.id))));
+  const does = [];
+  if (a.open) does.push(button(begun ? 'Continue the check' : 'Start checking', () => { location.hash = 'check'; }, p.steps[0].kind === 'close' && !begun ? 'plain' : 'second'));
+  else if (size < LARGE && all > size) does.push(button('Check ' + (Math.min(all, LARGE) - size) + ' more tasks', () => { size = LARGE; sample = sampleOf(p.tasks, p.id, size); location.hash = 'check'; }, 'second'));
+  if (a.done) { const b = button('Copy the result for a partner', () => copy(b, resultText(a))); does.push(b); }
+  if (begun) does.push(button('Look at my answers again', () => { at = 0; location.hash = 'check'; }));
+  $('sampledo').replaceChildren(...does);
+}
+
+function resultText(a) {
+  const bad = sample.filter(t => answers[t.id] === 'problem');
+  return ['Sample check of Tasking Manager project ' + p.id + ', ' + p.name, 'Date: ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+    'Checked: ' + a.done + ' of ' + a.all + ' validated tasks, chosen at random' + (a.unclear ? '. ' + a.unclear + ' more could not be judged from the imagery' : ''),
+    'Result: ' + (a.bad || 'no') + (a.bad === 1 ? ' task' : ' tasks') + ' with a problem', a.range && 'Whole project: probably ' + (a.range[0] === a.range[1] ? a.range[0] : a.range[0] + ' to ' + a.range[1]) + ' of ' + a.all + ' tasks with a problem (95% range)',
+    ...bad.map(t => 'Task ' + t.id + ': ' + taskLink(t.id)), 'One person compared the tasks with satellite or drone imagery. Nobody checked them on the ground.', TM + p.id].filter(Boolean).join('\n');
+}
+
+/* The map: all tasks by state, or one task on its imagery */
+
+function imageryOf(raw) {
+  const own = /^(?:tms(?:\[[\d,]+\])?:)?(https:\/\/.*\{(?:z|zoom)\}.*)$/i.exec(raw || '');
+  if (own) return { url: own[1].replace('{zoom}', '{z}').replace(/\{switch:([^,}]*)[^}]*\}/, '$1'), zoom: 21, says: 'This is the imagery of the project.', credit: 'Imagery of the project' };
+  return {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false', zoom: 19, credit: 'Imagery © Esri, Vantor, Earthstar Geographics, and the GIS User Community',
+    says: /esri/i.test(raw) ? 'This is Esri imagery, the same as in the project.' : 'The project uses ' + (/^\w+$/.test(raw) ? raw : 'other') + ' imagery, which this page can’t show. This is Esri imagery. It can be older, or shifted: if every building is off by the same distance, that is not a mapping problem.',
+  };
+}
+
+function drawMap() {
+  map = L.map('map', { preferCanvas: true });
+  streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' });
+  const image = imageryOf(p.imagery);
+  $('imagery').textContent = image.says;
+  photo = L.tileLayer(image.url, { maxZoom: 21, maxNativeZoom: image.zoom, attribution: image.credit });
+  // Imagery is not equally sharp everywhere. Where the closest level is missing, the next one is enlarged.
+  photo.on('tileerror', e => { if (e.coords.z === photo.options.maxNativeZoom && e.coords.z > 16) { photo.options.maxNativeZoom--; setTimeout(() => photo.redraw(), 0); } });
+  states = L.layerGroup(); drawn = L.layerGroup();
+  const text = Object.fromEntries(STATES);
+  p.tasks.forEach(t => L.polygon(t.ring, { color: '#0b2f3a', weight: 1, fillColor: t.is === 'open' || t.is === 'cloudy' ? '#fff' : colour(t.is), fillOpacity: t.is === 'open' || t.is === 'cloudy' ? .25 : .7 })
+    .bindTooltip('Task ' + t.id + ': ' + text[t.is] + (t.days ? ', for ' + plural(t.days, 'day') : '')).bindPopup(() => linkTo(taskLink(t.id), 'Open task ' + t.id)).addTo(states));
+}
+
+function overview() {
+  [photo, drawn].forEach(x => x.remove());
+  streets.addTo(map); states.addTo(map);
+  map.fitBounds(p.tasks.map(t => t.ring[0]).concat(p.tasks.map(t => t.ring[2] || t.ring[0])), { paddingTopLeft: [16, 16], paddingBottomRight: [16, 16 + (innerWidth > 800 ? $('map').getBoundingClientRect().top + scrollY : 0)], animate: false });
+}
+
+async function showTask() {
+  const t = sample[at], mine = ++asked;
+  $('task').textContent = 'Task ' + t.id;
+  $('count').textContent = (at + 1) + ' of ' + sample.length + ' random tasks';
+  document.querySelectorAll('#answers button').forEach(b => { b.ariaPressed = String(answers[t.id] === b.dataset.answer); });
+  $('before').hidden = at === 0; $('next').hidden = at === sample.length - 1;
+  $('elsewhere').replaceChildren(linkTo(editor(t.ring), 'Open in the iD editor'), linkTo(taskLink(t.id), 'Open in Tasking Manager'));
+  if (!map) { $('drawn').textContent = 'The map could not be loaded. Use the links below to compare the task.'; return; }
+  [streets, states].forEach(x => x.remove());
+  photo.addTo(map); drawn.clearLayers().addTo(map);
+  L.polygon(t.ring, { color: '#fff', weight: 6, fill: false, interactive: false }).addTo(drawn);
+  L.polygon(t.ring, { color: '#9c1f6c', weight: 3, fill: false, interactive: false }).addTo(drawn);
+  map.fitBounds(t.ring, { padding: [20, 20], animate: false });
+  $('drawn').textContent = 'Loading what is drawn in OpenStreetMap…';
   try {
-    p = await load('projects/' + id + '.json');
+    const data = await load('https://api.openstreetmap.org/api/0.6/map.json?bbox=' + boxOf(t.ring).join(','));
+    if (mine !== asked) return;
+    const nodes = new Map(data.elements.filter(e => e.type === 'node').map(e => [e.id, [e.lat, e.lon]]));
+    let buildings = 0, roads = 0;
+    data.elements.filter(e => e.type === 'way' && e.tags).forEach(w => {
+      const line = w.nodes.map(n => nodes.get(n)).filter(Boolean), style = { interactive: false, fill: false };
+      if (w.tags.building) { buildings++; L.polygon(line, { ...style, color: '#ffd60a', weight: 2 }).addTo(drawn); }
+      else if (w.tags.highway) { roads++; L.polyline(line, { ...style, color: '#fff', weight: 3 }).addTo(drawn); }
+      else L.polyline(line, { ...style, color: '#fff', weight: 1, dashArray: '4 5' }).addTo(drawn);
+    });
+    $('drawn').textContent = (buildings ? plural(buildings, 'building') : 'No building') + ' (yellow) and ' + (roads ? plural(roads, 'road') : 'no road') + ' (white) drawn here.';
   } catch (e) {
-    $('status').textContent = e.status === 404 ? 'Project ' + id + ' is not collected yet.' : 'The project could not be loaded. Check your connection and try again.';
-    if (e.status === 404) $('facts').replaceChildren('Add its number on a new line in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), ' and select Commit changes. The page collects it within about an hour. Without access to the repository, GitHub sends your change as a suggestion.');
-    return;
+    if (mine === asked) $('drawn').textContent = 'What is drawn could not be loaded. Open the task in the iD editor, or go to another task and come back.';
   }
-  drawProject();
-  // Links in the RSS feed point at one task.
-  const linked = p.tasks.find(t => '#t' + t.id === location.hash);
-  if (linked) show(linked);
 }
 
-async function start() {
-  if (window.L) { map = makeMap(); shapes = L.layerGroup().addTo(map); }
-  const id = new URLSearchParams(location.search).get('id') || '';
-  $('id').value = id;
-  if (id) openProject(id);
-  try {
-    const list = await load('projects.json');
-    $('tags').replaceChildren(...list.map(x => el('li', {}, el('button', { type: 'button', onclick: () => { $('id').value = x.id; history.replaceState(null, '', location.pathname); openProject(String(x.id)); } }, x.id + ' ' + x.name))));
-  } catch (e) { /* the number box still works */ }
-  code = await loadScriptText();
+function hideDrawn(hidden) {
+  $('hide').ariaPressed = String(hidden);
+  if (map) { const pane = map.getPane('overlayPane'); pane.style.visibility = hidden ? 'hidden' : ''; }
 }
 
-$('form').addEventListener('submit', e => { e.preventDefault(); history.replaceState(null, '', location.pathname); openProject($('id').value.trim().replace(/^#/, '')); });
-$('copyresult').addEventListener('click', () => copy($('copyresult'), ['Task\tResult\tLink',
-  ...random.map(t => [t.id, answers[t.id] || 'not checked', taskLink(t.id)].join('\t'))].join('\n')));
+function answer(value) {
+  const t = sample[at];
+  if (answers[t.id] === value) delete answers[t.id]; else answers[t.id] = value;
+  try { localStorage.setItem('check-' + p.id, JSON.stringify(answers)); } catch (e) { /* private window: answers last until the page closes */ }
+  drawSample();
+  if (!answers[t.id]) { showTask(); return; }
+  const next = [...sample.keys()].map(i => (at + 1 + i) % sample.length).find(i => !answers[sample[i].id]);
+  if (next === undefined) { location.hash = 'sample'; return; }
+  at = next;
+  hideDrawn(false);
+  showTask();
+  $('task').focus({ preventScroll: true });
+}
+
+/** The address says what is open, so the back button of the browser works. */
+function follow() {
+  const checking = location.hash === '#check' && sample.length > 0;
+  document.body.classList.toggle('checking', checking);
+  $('check').hidden = !checking; $('step').hidden = $('rest').hidden = checking;
+  if (map) map.invalidateSize({ animate: false });
+  hideDrawn(false);
+  if (checking) {
+    if (answers[sample[at]?.id] && sample.some(t => !answers[t.id])) at = sample.findIndex(t => !answers[t.id]);
+    $('look').open = innerWidth > 800;
+    showTask();
+    scrollTo(0, 0);
+    $('task').focus({ preventScroll: true });
+  } else {
+    asked++;
+    if (map) overview();
+    if (p.steps[0].kind === 'close') $('do').replaceChildren(...actions(p.steps[0], true), linkTo(TM + p.id, 'Open in Tasking Manager'));
+    if (location.hash === '#sample') goTo('sample');
+  }
+}
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = $('id').value.trim().replace(/^#/, '');
+  if (/^\d+$/.test(id)) location.search = '?id=' + id; else { $('status').textContent = 'Type a project number, for example 70198.'; $('id').focus(); }
+});
+document.querySelectorAll('#answers button').forEach(b => b.addEventListener('click', () => answer(b.dataset.answer)));
+$('before').addEventListener('click', () => { at--; showTask(); });
+$('next').addEventListener('click', () => { at++; showTask(); });
+$('hide').addEventListener('click', () => hideDrawn($('hide').ariaPressed !== 'true'));
+$('leave').addEventListener('click', e => { e.preventDefault(); location.hash = 'sample'; });
+$('more').addEventListener('click', () => { $('talk').replaceChildren(...p.comments.map(c => entry(c))); $('more').hidden = true; });
+$('moreback').addEventListener('click', () => drawSentBack(Infinity));
 $('feed').addEventListener('click', () => copy($('feed'), new URL('feeds/project/' + p.id + '.xml', location.href).href));
 $('copy').addEventListener('click', () => copyScript($('copy'), code, 'hotosm-project-' + p.id));
-start();
+
+const id = new URLSearchParams(location.search).get('id');
+if (/^\d+$/.test(id || '')) {
+  openProject(id);
+  addEventListener('hashchange', () => { if (p) follow(); });
+  loadScriptText().then(text => { code = text; });
+} else openList();
 }
 </script>
 </body>
