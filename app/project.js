@@ -1,11 +1,8 @@
-// Collects one Tasking Manager project and works out which tasks deserve a second look.
+// Collects one Tasking Manager project and counts what a project manager needs to know.
 const TM = 'https://tasking-manager-production-api.hotosm.org/api/v2/projects/';
 const OSM = 'https://api.openstreetmap.org/api/0.6/';
 const AGENT = 'osm-comment-alerts/1.0 (https://adiatmad.github.io/osm-comment-alerts/)';
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
-
-// Below this, a validator hardly had time to look. See "Which warning signs" in the README.
-const THIN_SECONDS = 15;
 
 // Raise this when the saved copies need to be read again.
 const VERSION = 2;
@@ -37,7 +34,8 @@ async function getJson(url, tries = 4) {
 async function collect(id, saved, deadline, get = getJson, extra = []) {
   const state = saved?.version === VERSION ? saved : { version: VERSION, id, events: {}, changesets: {}, talks: {}, asked: {} };
   const summary = await get(TM + id + '/queries/summary/');
-  if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone) await collectTasks(id, state, summary, deadline, get);
+  if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone || !state.days || !state.info.validateLevel) await collectTasks(id, state, summary, deadline, get);
+  state.asks = questionsIn((await get(TM + id + '/comments/')).chat || []);
   // OSM is sometimes too busy. What was read so far is kept, and the next run goes on from there.
   if (state.info && !state.info.sandbox) await collectUploads(id, state, deadline, get, extra).catch(e => console.warn('Project ' + id + ', uploads: ' + e.message));
   return state;
@@ -49,10 +47,12 @@ async function collectTasks(id, state, summary, deadline, get) {
     name: summary.projectInfo?.name || 'Project ' + id, organisation: summary.organisationName || '', status: summary.status,
     created: summary.created + 'Z', changed: summary.lastUpdated + 'Z', mapped: summary.percentMapped, validated: summary.percentValidated,
     // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
-    imagery: summary.imagery || '', sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
+    imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', validateLevel: full.validationPermissionLevelId || 1, sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM') !== 'OSM',
   };
   state.tasks = full.tasks.features.map(f => ({ id: f.properties.taskId, status: f.properties.taskStatus, ring: ringOf(f.geometry) }));
   const latest = (await get(TM + id + '/activities/latest/')).activity;
+  state.latest = Object.fromEntries(latest.map(a => [a.taskId, a.actionDate]));
+  state.days = ((await get(TM + id + '/contributions/queries/day/')).stats || []).map(d => ({ date: d.date, mapped: d.mapped, validated: d.validated }));
   const waiting = latest.filter(a => state.events[a.taskId]?.seen !== a.actionDate);
   await Promise.all([1, 2, 3, 4].map(async () => {
     while (waiting.length && Date.now() < deadline) {
@@ -63,6 +63,13 @@ async function collectTasks(id, state, summary, deadline, get) {
   }));
   state.tasksDone = !waiting.length;
   if (state.tasksDone) state.lastUpdated = summary.lastUpdated;
+}
+
+/** Comments on the project page that ask the managers something, and that nobody else has followed. The newest comes first. */
+function questionsIn(chat) {
+  const asks = m => /(#|<h\d>)\s*(managers?|author)\b/i.test(m.message || '');
+  return chat.filter((m, i) => asks(m) && !chat.slice(0, i).some(later => later.username !== m.username))
+    .map(m => ({ time: m.timestamp, text: cut(plain(m.message), 240) }));
 }
 
 function compact(history) {
@@ -83,7 +90,8 @@ function seconds(text) {
 
 /** Names are left out on purpose: the page is about the mapping, not about a person. */
 function plain(text) {
-  return String(text || '').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/<[^>]+>/g, ' ').replace(/@\[[^\]]*\]/g, '@mapper')
+  // The Tasking Manager turns "#managers" at the start of a line into a heading.
+  return String(text || '').replace(/<h1>\s*(mappers|contributors|validators|managers|author)\b/gi, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/<[^>]+>/g, ' ').replace(/@\[[^\]]*\]/g, '@mapper')
     .replace(/#(mappers|contributors|validators|managers|author)/gi, ' ')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
@@ -149,43 +157,34 @@ function periods(events, now = Date.now()) {
 
 function iso(time) { return new Date(time).toISOString().slice(0, 19) + 'Z'; }
 
+const STATES = { VALIDATED: 'validated', MAPPED: 'waiting', LOCKED_FOR_VALIDATION: 'waiting', INVALIDATED: 'back', BADIMAGERY: 'cloudy' };
+
 /** What the page shows. Pure: same input, same answer. "extra" are commented changesets found by hashtag, also outside the area. */
-function report(state, extra = []) {
+function report(state, extra = [], now = Date.now()) {
   const { sandbox } = state.info, complete = Boolean(state.tasksDone && (sandbox || state.uploadsDone));
-  const uploads = Object.values(state.changesets).filter(c => c.box);
-  const share = shares(state.events);
-  const themes = Object.fromEntries(Object.keys(THEMES).map(key => [key, { tasks: new Set(), quotes: [] }]));
-  // If most tasks seem to have no upload, the uploads are somewhere else or lost their hashtag. Then these signs mean nothing.
-  const touched = box => uploads.filter(c => c.box[0] <= box[2] && c.box[2] >= box[0] && c.box[1] <= box[3] && c.box[3] >= box[1]);
-  const done = state.tasks.filter(t => ['MAPPED', 'VALIDATED'].includes(t.status));
-  const matched = complete && !sandbox && done.filter(t => touched(boxOf(t.ring)).length).length >= done.length / 2;
-  let edited = 0, validated = 0, rejected = 0;
+  const themes = Object.fromEntries(Object.keys(THEMES).map(key => [key, { tasks: new Set(), recent: new Set(), quotes: [] }]));
+  const counts = { validated: 0, waiting: 0, back: 0, open: 0, cloudy: 0 }, sentBack = [], people = new Set(), team = {}, validations = {};
 
   const tasks = state.tasks.map(task => {
-    const list = state.events[task.id]?.list || [], why = [];
-    const checks = list.filter(e => e.what === 'CHECK');
-    const accepted = list.findLast(e => e.what === 'VALIDATED');
+    const list = state.events[task.id]?.list || [], is = STATES[task.status] || 'open';
+    counts[is]++;
+    list.forEach(e => {
+      if (e.by) people.add(e.by);
+      if (e.what !== 'VALIDATED') return;
+      validations[e.by] = (validations[e.by] || 0) + 1;
+      if (now - new Date(e.at) < 14 * DAY) team[e.by] = true;
+    });
     const checkers = new Set(list.filter(e => ['CHECK', 'VALIDATED', 'INVALIDATED'].includes(e.what)).map(e => e.by));
     const mappers = new Set(list.filter(e => e.what === 'MAPPED').map(e => e.by));
-    const here = touched(boxOf(task.ring));
-
-    if (matched && ['MAPPED', 'VALIDATED'].includes(task.status) && !here.length) why.push({ sign: 'empty' });
-    if (task.status === 'VALIDATED' && accepted) {
-      validated++;
-      const from = new Date(checks[0]?.at || accepted.at) - 5 * MIN, to = +new Date(accepted.at) + 60 * MIN;
-      const changed = here.some(c => checkers.has(c.by) && new Date(c.to) >= from && new Date(c.from) <= to);
-      if (changed) edited++;
-      const sec = checks.reduce((sum, e) => sum + share.get(e).sec, 0);
-      if (matched && !changed && sec < THIN_SECONDS) why.push({ sign: 'thin', sec: Math.round(sec), together: Math.max(1, ...checks.map(e => share.get(e).size)) });
-    }
+    list.filter(e => e.what === 'SAID' && checkers.has(e.by) && !mappers.has(e.by)).forEach(e => sort(e.text, e.at, { task: task.id }, 't' + task.id));
     const no = list.findLast(e => e.what === 'INVALIDATED');
     if (no) {
-      rejected++;
       const said = list.filter(e => e.what === 'SAID' && e.by === no.by && Math.abs(new Date(e.at) - new Date(no.at)) < 10 * MIN).at(-1);
-      why.push({ sign: 'rejected', text: said && cut(said.text, 300) });
+      sentBack.push({ id: task.id, is, text: said && cut(said.text, 300) });
     }
-    list.filter(e => e.what === 'SAID' && checkers.has(e.by) && !mappers.has(e.by)).forEach(e => sort(e.text, e.at, { task: task.id }, 't' + task.id));
-    return { id: task.id, status: task.status, ring: task.ring, at: (accepted || list.at(-1))?.at, why: why.length ? why : undefined };
+    // Opening a task doesn't make it new: the clock runs since it was marked as mapped.
+    const since = is === 'waiting' ? list.findLast(e => e.what === 'MAPPED')?.at || state.latest?.[task.id] : undefined;
+    return { id: task.id, is, ring: task.ring, days: since && Math.floor((now - new Date(since)) / DAY) };
   });
 
   const talks = new Map(extra.map(c => [c.id, c]));
@@ -202,37 +201,32 @@ function report(state, extra = []) {
     for (const [name, words] of Object.entries(THEMES)) {
       if (!words.test(text)) continue;
       themes[name].tasks.add(key);
+      if (now - new Date(time) < 30 * DAY) themes[name].recent.add(key);
       if (!themes[name].quotes.some(q => q.text === cut(text, 240))) themes[name].quotes.push({ text: cut(text, 240), time, ...where });
     }
   }
+
+  // Somebody from outside the project had the last word. Only known when everybody inside is known.
+  const outside = !complete || sandbox ? [] : comments.filter(c => { const last = c.comments.at(-1); return last.by && last.by !== c.mapper && !people.has(last.by); })
+    .map(c => ({ time: c.comments.at(-1).time, text: cut(c.comments.at(-1).text, 240), changeset: c.id }));
+  const asks = (state.asks || []).concat(outside).filter(a => now - new Date(a.time) < 180 * DAY).sort((a, b) => (a.time < b.time ? 1 : -1));
+
+  const days = state.days || [], recent = days.filter(d => now - new Date(d.date) < 14 * DAY);
+  const sum = key => recent.reduce((n, d) => n + d[key], 0), all = Object.values(validations);
+  const waits = tasks.filter(t => t.is === 'waiting').map(t => t.days || 0).sort((a, b) => b - a);
+  const worked = days.filter(d => d.mapped || d.validated).at(-1)?.date;
   return {
-    id: state.id, ...state.info, complete, matched, read: Object.keys(state.events).length, tasks,
-    totals: { tasks: tasks.length, validated, edited, rejected, uploads: Object.keys(state.changesets).length },
+    id: state.id, ...state.info, complete, read: Object.keys(state.events).length, tasks, counts, sentBack, asks: asks.slice(0, 5), askCount: asks.length, comments,
+    pace: {
+      days: Math.max(1, Math.min(14, days.length ? Math.ceil((now - new Date(days[0].date)) / DAY) : 14)), mapped: sum('mapped'), validated: sum('validated'),
+      mappingDays: recent.filter(d => d.mapped).length, waits, quiet: worked ? Math.floor((now - new Date(worked)) / DAY) : null,
+      validators: complete ? Object.keys(team).length : null, topShare: complete && all.length ? Math.max(...all) / all.reduce((a, b) => a + b) : null,
+    },
     themes: Object.entries(themes).filter(([, t]) => t.tasks.size).sort((a, b) => b[1].tasks.size - a[1].tasks.size)
-      .map(([name, t]) => ({ name, count: t.tasks.size, quotes: t.quotes.sort((a, b) => (a.time < b.time ? 1 : -1)).slice(0, 4) })),
-    comments,
+      .map(([name, t]) => ({ name, count: t.tasks.size, recent: t.recent.size, quotes: t.quotes.sort((a, b) => (a.time < b.time ? 1 : -1)).slice(0, 3) })),
   };
-}
-
-/** Validators can open many tasks at once. The clock then runs for all of them, so each task gets its share. */
-function shares(events) {
-  const checks = Object.values(events).flatMap(t => t.list.filter(e => e.what === 'CHECK'));
-  checks.sort((a, b) => (a.by === b.by ? new Date(a.at) - new Date(b.at) : a.by < b.by ? -1 : 1));
-  const out = new Map();
-  for (let i = 0; i < checks.length;) {
-    let j = i + 1;
-    while (j < checks.length && checks[j].by === checks[i].by && new Date(checks[j].at) - new Date(checks[i].at) <= 2000) j++;
-    for (let k = i; k < j; k++) out.set(checks[k], { sec: checks[k].sec / (j - i), size: j - i });
-    i = j;
-  }
-  return out;
-}
-
-function boxOf(ring) {
-  const lat = ring.map(p => p[0]), lon = ring.map(p => p[1]);
-  return [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)];
 }
 
 function cut(text, max) { return text.length > max ? text.slice(0, max).trimEnd() + '…' : text; }
 
-module.exports = { getJson, collect, report, periods, compact, plain, THEMES };
+module.exports = { getJson, collect, report, periods, compact, plain, questionsIn, THEMES };

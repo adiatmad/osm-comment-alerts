@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { collect, report, periods, compact, plain, THEMES } = require('../app/project.js');
+const { collect, report, periods, compact, plain, questionsIn, THEMES } = require('../app/project.js');
 const { commentFeeds, projectFeed, rss } = require('../app/feeds.js');
 
 const T0 = Date.parse('2026-12-18T10:00:00Z');
@@ -14,7 +14,7 @@ const upload = (id, by, min, n, more = {}) => ({ id, user: by, created_at: at(mi
   tags: { comment: 'Buildings #hotosm-project-7' }, ...more });
 
 /** A small Tasking Manager and OSM. */
-function world(histories, changesets, { fail = () => false } = {}) {
+function world(histories, changesets, { fail = () => false, ...more } = {}) {
   const calls = [];
   const summary = { projectInfo: { name: 'Test' }, organisationName: 'Org', status: 'PUBLISHED', created: '2026-12-16T00:00:00', lastUpdated: '2026-12-19T00:00:00', percentMapped: 100, percentValidated: 100 };
   const get = async url => {
@@ -22,6 +22,8 @@ function world(histories, changesets, { fail = () => false } = {}) {
     if (fail(url)) throw new Error('down');
     if (url.endsWith('/queries/summary/')) return summary;
     if (url.endsWith('/activities/latest/')) return { activity: Object.entries(histories).map(([id, h]) => ({ taskId: Number(id), actionDate: h.at(-1).actionDate })) };
+    if (url.endsWith('/comments/')) return { chat: more.chat || [] };
+    if (url.endsWith('/queries/day/')) return { stats: more.days || [] };
     const task = url.match(/tasks\/(\d+)\/$/);
     if (task) return { taskHistory: histories[task[1]] };
     if (url.includes('changesets.json')) return { changesets: changesets.filter(c => c.user === decodeURIComponent(url.match(/display_name=([^&]*)/)[1])) };
@@ -32,38 +34,63 @@ function world(histories, changesets, { fail = () => false } = {}) {
   return { get, calls, summary };
 }
 const later = () => Date.now() + 1e5;
-const why = (r, id) => (r.tasks.find(t => t.id === id).why || []).map(w => w.sign);
+const now = T0 + 20 * 864e5;
 
-test('marks thin checks and empty tasks, and leaves careful ones alone', async () => {
+test('counts the tasks by state, and how long they wait', async () => {
   const w = world({
-    1: [mapped('m'), check('val', 10, '00:00:07.5'), state('VALIDATED', 'val', 11)],
-    2: [mapped('m'), check('val', 20, '00:05:00.0'), state('VALIDATED', 'val', 25)],
-    3: [mapped('m'), check('val', 30, '00:00:05.0'), state('VALIDATED', 'val', 31)],
-    4: [mapped('m')],
-  }, [upload(1, 'm', 0, 1), upload(2, 'm', 0, 2), upload(3, 'm', 0, 3), upload(4, 'val', 31, 3)]);
-  const r = report(await collect(7, null, later(), w.get));
-  assert.deepEqual([why(r, 1), why(r, 2), why(r, 3), why(r, 4)], [['thin'], [], [], ['empty']]);
-  assert.equal(r.totals.edited, 1, 'task 3 was fast, but the validator changed something');
+    1: [mapped('m'), check('val', 10, '00:05:00'), state('VALIDATED', 'val', 11)],
+    2: [mapped('m'), check('val', 1440 * 15, '00:05:00')],
+    3: [mapped('m'), check('val', 10, '00:05:00'), state('INVALIDATED', 'val', 11), state('MAPPED', 'm', 1440 * 12)],
+    4: [state('BADIMAGERY', 'm', 0)], 5: [state('READY', 'm', 0)], 6: [mapped('m'), state('INVALIDATED', 'val', 5)],
+  }, []);
+  const r = report(await collect(7, null, later(), w.get), [], now);
+  assert.deepEqual(r.counts, { validated: 1, waiting: 2, back: 1, open: 1, cloudy: 1 });
+  assert.deepEqual(r.pace.waits, [20, 8], 'opening task 2 did not reset its clock, sending task 3 back did');
+  assert.deepEqual(r.sentBack.map(t => [t.id, t.is]), [[3, 'waiting'], [6, 'back']]);
 });
 
-test('shares the time when a validator opens many tasks at once', async () => {
-  const h = n => [mapped('m'), check('val', 10, '00:01:00.0'), state('VALIDATED', 'val', 11 + n / 100)];
-  const w = world({ 1: h(1), 2: h(2), 3: h(3), 4: h(4), 5: h(5) }, [1, 2, 3, 4, 5].map(n => upload(n, 'm', 0, n)));
-  const r = report(await collect(7, null, later(), w.get));
-  assert.deepEqual(r.tasks[0].why, [{ sign: 'thin', sec: 12, together: 5 }]);
+test('pace: only the last 14 days, and no more days than the project has', async () => {
+  const day = (n, mapped, validated) => ({ date: new Date(now - n * 864e5).toISOString().slice(0, 10), mapped, validated });
+  const days = [day(40, 99, 99), day(13, 5, 0), day(2, 7, 3), day(0, 1, 1)];
+  const p = report(await collect(7, null, later(), world({ 1: [mapped('m')] }, [], { days }).get), [], now).pace;
+  assert.deepEqual([p.days, p.mapped, p.validated, p.mappingDays, p.quiet], [14, 13, 4, 3, 0]);
+  assert.equal(report(await collect(7, null, later(), world({ 1: [mapped('m')] }, [], { days: days.slice(2) }).get), [], now).pace.days, 3);
 });
 
-test('rejected tasks show what the validator wrote, without names', async () => {
+test('who validated: how many people, and the share of the busiest one', async () => {
+  const done = (by, day) => [mapped('m'), state('VALIDATED', by, 1440 * day)];
+  const r = report(await collect(7, null, later(), world({ 1: done('a', 1), 2: done('a', 10), 3: done('a', 10), 4: done('b', 12) }, []).get), [], now);
+  assert.deepEqual([r.pace.validators, r.pace.topShare], [2, .75]);
+  assert.ok(!JSON.stringify([r.pace, r.counts, r.tasks]).includes('"a"'), 'no names');
+});
+
+test('tasks sent back show what the validator wrote, without names', async () => {
   const w = world({ 1: [mapped('m'), check('val', 10, '00:05:00'), said('val', 14, '@[m] The nodes are glued.<br>Use Q-key'), state('INVALIDATED', 'val', 15), state('MAPPED', 'm', 30), check('val', 40, '00:05:00'), state('VALIDATED', 'val', 45)] }, [upload(1, 'm', 0, 1)]);
-  const r = report(await collect(7, null, later(), w.get));
-  assert.deepEqual(r.tasks[0].why, [{ sign: 'rejected', text: '@mapper The nodes are glued. Use Q-key' }]);
-  assert.deepEqual(r.themes.map(t => [t.name, t.count]).sort(), [['joined', 1], ['square', 1]]);
+  const r = report(await collect(7, null, later(), w.get), [], now);
+  assert.deepEqual(r.sentBack, [{ id: 1, is: 'validated', text: '@mapper The nodes are glued. Use Q-key' }]);
+  assert.deepEqual(r.themes.map(t => [t.name, t.count, t.recent]).sort(), [['joined', 1, 1], ['square', 1, 1]]);
+});
+
+test('questions: only to the managers, and only without a later reply by somebody else', () => {
+  const m = (username, message) => ({ username, message, timestamp: at(0) });
+  assert.deepEqual(questionsIn([m('a', '<h1>managers #author</h1><p>Which imagery?</p>'), m('b', 'Keep going #mappers')]).map(q => q.text), ['Which imagery?']);
+  assert.equal(questionsIn([m('boss', 'Bing'), m('a', '#managers which imagery?')]).length, 0);
+  assert.equal(questionsIn([m('a', 'Sorry, I meant Esri'), m('a', '#author which imagery?')]).length, 1, 'the same person writing again is no reply');
+});
+
+test('OSM comments: only the last word of somebody from outside counts as open', async () => {
+  const by = (id, who) => ({ id, mapper: 'm', tags: [], comments: [{ id, by: who, time: at(id), text: 'Hello ' + id }] });
+  const saved = await collect(7, null, later(), world({ 1: [mapped('m'), state('VALIDATED', 'val', 11)] }, []).get);
+  const r = report(saved, [by(1, 'val'), by(2, 'm'), by(3, 'local')], now);
+  assert.deepEqual([r.askCount, r.asks.map(a => a.changeset)], [1, [3]]);
+  assert.equal(report(saved, [by(3, 'local')], now + 200 * 864e5).askCount, 0, 'old ones are over');
 });
 
 test('an unfinished project makes no claims that need all data, and goes on later', async () => {
   const w = world({ 1: [mapped('m'), check('val', 10, '00:00:01'), state('VALIDATED', 'val', 11)] }, []);
   const first = await collect(7, null, 0, w.get);
-  assert.deepEqual([report(first).complete, why(report(first), 1)], [false, []]);
+  const r = report(first);
+  assert.deepEqual([r.complete, r.pace.validators, r.askCount], [false, null, 0]);
   const second = await collect(7, JSON.parse(JSON.stringify(first)), later(), w.get);
   assert.equal(report(second).complete, true);
 });
@@ -77,15 +104,12 @@ test('keeps its progress when OSM is too busy', async () => {
   assert.equal(report(await collect(7, first, later(), w.get)).complete, true);
 });
 
-test('sandbox projects and missing hashtags: no claims about uploads', async () => {
-  const thin = { 1: [mapped('m'), check('val', 10, '00:00:01'), state('VALIDATED', 'val', 11)], 2: [mapped('m'), check('val', 30, '00:01:00'), state('INVALIDATED', 'val', 31), state('MAPPED', 'm', 40)] };
-  const sandbox = world(thin, []);
+test('sandbox projects: uploads are practice, so OSM is not asked', async () => {
+  const sandbox = world({ 1: [mapped('m'), state('VALIDATED', 'val', 11)] }, []);
   sandbox.summary.sandbox = true;
-  const r = report(await collect(7, null, later(), sandbox.get));
-  assert.deepEqual([r.sandbox, r.complete, why(r, 1), why(r, 2)], [true, true, [], ['rejected']]);
+  const r = report(await collect(7, null, later(), sandbox.get), [], now);
+  assert.deepEqual([r.sandbox, r.complete], [true, true]);
   assert.ok(!sandbox.calls.some(u => u.includes('changesets.json')));
-  const r2 = report(await collect(7, null, later(), world(thin, [upload(1, 'm', 0, 1, { tags: { comment: 'no hashtag' } })]).get));
-  assert.deepEqual([r2.matched, why(r2, 1)], [false, []]);
 });
 
 test('asks OSM about short periods, one for work on close days', () => {
@@ -99,7 +123,7 @@ test('asks only for what is new', async () => {
   const saved = await collect(7, null, later(), w.get);
   const before = w.calls.length;
   await collect(7, JSON.parse(JSON.stringify(saved)), later(), w.get);
-  assert.deepEqual(w.calls.slice(before).filter(u => !u.includes('changesets.json')).length, 1, 'only the summary');
+  assert.deepEqual(w.calls.slice(before).filter(u => !u.includes('changesets.json')).map(u => u.replace(/.*projects.7./, '')), ['queries/summary/', 'comments/']);
 });
 
 test('comments: hidden ones stay out, newer ones found elsewhere are added', async () => {
@@ -140,8 +164,8 @@ test('RSS: escapes everything, keeps quiet hashtags, one file per country', () =
   assert.ok(rss('t', 'l', Array.from({ length: 80 }, (_, i) => ({ title: 'x', link: 'l', key: 'k' + i, time: at(i), text: '' }))).split('<item>').length === 51);
 });
 
-test('RSS: a project feed holds the comments, not a list of suspicious tasks', async () => {
+test('RSS: a project feed holds the comments and each change of the next step', async () => {
   const w = world({ 1: [mapped('m')], 2: [mapped('m')] }, [upload(1, 'm', 0, 1, { comments_count: 1 })]);
-  const feed = projectFeed(report(await collect(7, null, later(), w.get)));
-  assert.ok(feed.includes('comment-5') && !feed.includes('Check task'));
+  const feed = projectFeed({ ...report(await collect(7, null, later(), w.get)), history: [{ kind: 'validators', title: 'Get more validators', why: '2 tasks <wait>', since: at(0) }] });
+  assert.ok(feed.includes('comment-5') && feed.includes('Next step: Get more validators') && !feed.includes('<wait>'));
 });

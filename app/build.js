@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { collect, report, getJson } = require('./project.js');
+const { steps, facts, byUrgency, follow } = require('./steps.js');
 const { commentFeeds, projectFeed } = require('./feeds.js');
 
 const PAGE = 'https://adiatmad.github.io/osm-comment-alerts/';
@@ -154,25 +155,29 @@ async function buildProjects(changesets, write) {
       // Every project gets a fair share of the time that is left.
       const extra = changesets.filter(c => c.tags.includes('hotosm-project-' + id));
       const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i), undefined, extra);
-      fs.writeFileSync(file, JSON.stringify(state));
       result = { ...report(state, extra), updated: new Date().toISOString() };
+      Object.assign(result, { steps: steps(result), facts: facts(result) });
+      // A half-read project can still change its mind, so the feed waits.
+      if (result.complete) state.history = follow(state.history, result.steps[0], Date.now());
+      result.history = state.history || [];
+      fs.writeFileSync(file, JSON.stringify(state));
     } catch (e) {
       console.warn('Project ' + id + ': ' + e.message);
       try { result = readPage('projects/' + id + '.json'); } catch (again) { console.warn(again.message); }
     }
-    if (!result) continue;
+    if (!result?.steps) continue;
     write('projects/' + id + '.json', JSON.stringify(result));
     write('feeds/project/' + id + '.xml', projectFeed(result));
-    const again = result.tasks.filter(t => t.why).length;
-    list.push({ id, name: result.name, again, complete: result.complete });
-    console.log(`Project ${id}: ${result.read} of ${result.tasks.length} tasks with history, ${result.totals.uploads} changesets, ${again} to check again, complete: ${result.complete}`);
+    const { kind, title, why, size } = result.steps[0];
+    list.push({ id, name: result.name, organisation: result.organisation, status: result.status, complete: result.complete, updated: result.updated, counts: result.counts, step: { kind, title, why, size } });
+    console.log(`Project ${id}: ${result.read} of ${result.tasks.length} tasks with history, complete: ${result.complete}. ${title}: ${why}`);
   }
-  write('projects.json', JSON.stringify(list));
+  write('projects.json', JSON.stringify(list.sort(byUrgency)));
 }
 
 /** Browsers keep files for a while. The stamp changes with the content, so a new page never meets an old style or script. */
 function stamp(html) {
-  return html.replace(/(href|src)="(style\.css|shared\.js)"/g, (all, name, file) =>
+  return html.replace(/(href|src)="(style\.css|shared\.js|sample\.js)"/g, (all, name, file) =>
     `${name}="${file}?v=${createHash('sha1').update(fs.readFileSync(path.join(__dirname, file))).digest('hex').slice(0, 8)}"`);
 }
 
@@ -208,7 +213,7 @@ async function main() {
   const countries = [...new Set(borders.features.map(f => f.properties.iso1A2).filter(Boolean))].map(code => [code, names.of(code)]);
   const feeds = commentFeeds(changesets, countries, page?.feeds || []);
 
-  ['index.html', 'project.html', 'shared.js', 'style.css'].forEach(f => write(f, stamp(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
+  ['index.html', 'project.html', 'shared.js', 'sample.js', 'style.css'].forEach(f => write(f, stamp(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
   fs.cpSync(path.join(__dirname, 'vendor'), path.join(site, 'vendor'), { recursive: true });
   write('Code.gs', fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'));
   write('data.json', JSON.stringify({ updated, since, feeds: feeds.tags, changesets: changesets.filter(isRecent) }));

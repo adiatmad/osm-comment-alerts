@@ -10,7 +10,14 @@ There are two pages.
 - [All comments in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID)
 - [New mappers in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID&show=new)
 
-**[Project check](https://adiatmad.github.io/osm-comment-alerts/project.html)** helps you evaluate one HOT Tasking Manager project. It offers random tasks to compare with the imagery, shows what mappers need to learn from what validators wrote, and has every OSM comment on the project since it began. You mark each task Fine or Problem. Your results stay in your browser, and you can copy them to a spreadsheet.
+**[Projects](https://adiatmad.github.io/osm-comment-alerts/project.html)** is for people who manage HOT Tasking Manager projects. It suggests one next step for each project and says why. The project that needs somebody first is on top. Each project page also has:
+
+- a message you can copy, for example to ask for validators
+- comments that nobody has answered
+- a random sample to check on the page, with the project's imagery and what is drawn in OSM. The page then says how many tasks in the whole project could have a problem
+- what mappers need to learn, in validators' own words
+
+Your answers stay in your browser. You can copy the result for a partner.
 
 ## Add a project
 
@@ -20,19 +27,34 @@ There are two pages.
 
 Remove projects you no longer need. Each one costs the Tasking Manager some work every hour.
 
-## Which warning signs
+## How the next step is chosen
 
-Until 23 December 2026 this page had a list "Tasks to check again", based on uploads, checking time and rejections. It is gone, because it did not work.
+| Suggestion | When |
+|---|---|
+| Find mappers, or stop the project | Nobody has worked for 30 days, and at least 5% of the tasks are unfinished |
+| Get more validators | At least 3 tasks have waited more than 14 days, or clearing 20 or more waiting tasks would take longer than 14 days at the present pace. One busy day is not enough for this |
+| Answer open comments | The last word is a project comment to #managers or #author, or an OSM comment by somebody who never worked in the project. Only the last 180 days count |
+| Brief your mappers | Validators wrote about the same kind of problem at least 5 times in 30 days |
+| Check a sample | All tasks are validated, or the project is archived |
+| Keep going | None of these |
 
-We compared the first 10 tasks of the list with 10 random tasks of the same project, without knowing which was which. The list had no task with a visible problem, the random tasks had two. Tasks with little checking time were mostly small and empty.
+If several apply, the page shows the first one in this order, and the others under "Also". In a finished project, open comments come before the sample. The limits are at the top of [`app/steps.js`](app/steps.js).
 
-Other signs failed too. In 857 tasks from four projects, fast mapping, missing uploads and new mappers did not predict that a validator rejected the task.
+They are a starting point, not HOT policy. If they don't fit how your projects work, please open an issue.
 
-So the page only offers a random sample. A person who compares it with the imagery finds out more than any of these signs.
+**The page never says that a project is good.** It has no scores, and its suggestions name nobody.
+
+### Why a random sample
+
+Until 23 December 2026 there was a list of suspicious tasks here, based on uploads, checking time and rejections. We compared 10 tasks from that list with 10 random ones, without knowing which was which. The list had no task with a visible problem, the random tasks had two. So the list is gone. In 857 tasks from four projects, fast mapping, missing uploads and new mappers did not predict a rejection either.
+
+The sample has 20 tasks, or 40 if you want to know more. If none of 20 has a problem, about 15% of the tasks in a project could still have one. With 40 it is about 8%. The page works out the exact range for the size of your project (95%, both sides).
+
+The page can't show Bing, Mapbox and other imagery that needs a key. It then shows Esri imagery and says so.
 
 ## Alerts
 
-- **RSS:** each country, hashtag and project has a feed. Choose one on the page and copy its address into a feed reader. The project feed also brings new tasks to check. Country and hashtag feeds hold the last 30 days, 50 entries at most.
+- **RSS:** each country, hashtag and project has a feed. Choose one on the page and copy its address into a feed reader. The project feed also says when the next step changes. Country and hashtag feeds hold the last 30 days, 50 entries at most.
 - **Google Chat:** use the script below.
 
 ## The alert script
@@ -107,7 +129,7 @@ Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.or
 
 OSM's list only goes back about two days. If the hourly runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
 
-**The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
+**The projects** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 
