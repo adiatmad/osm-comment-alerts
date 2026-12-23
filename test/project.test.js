@@ -140,8 +140,8 @@ test('RSS: escapes everything, keeps quiet hashtags, one file per country', () =
   assert.ok(rss('t', 'l', Array.from({ length: 80 }, (_, i) => ({ title: 'x', link: 'l', key: 'k' + i, time: at(i), text: '' }))).split('<item>').length === 51);
 });
 
-test('RSS: a project feed holds the tasks to check', async () => {
-  const w = world({ 1: [mapped('m')], 2: [mapped('m')] }, [upload(1, 'm', 0, 1)]);
+test('RSS: a project feed holds the comments, not a list of suspicious tasks', async () => {
+  const w = world({ 1: [mapped('m')], 2: [mapped('m')] }, [upload(1, 'm', 0, 1, { comments_count: 1 })]);
   const feed = projectFeed(report(await collect(7, null, later(), w.get)));
-  assert.ok(feed.includes('Check task 2 again: nothing uploaded') && !feed.includes('Check task 1 again'));
+  assert.ok(feed.includes('comment-5') && !feed.includes('Check task'));
 });

@@ -36,15 +36,8 @@ function commentFeeds(changesets, countries, knownTags) {
   return { files, tags: Object.keys(byTag).sort() };
 }
 
-const SIGNS = { empty: 'nothing uploaded', thin: 'little sign of a check', rejected: 'rejected before' };
-
 function projectFeed(p) {
-  const link = PAGE + 'project.html?id=' + p.id;
-  const tasks = p.tasks.filter(t => t.why && t.at).map(t => ({
-    title: 'Check task ' + t.id + ' again: ' + t.why.map(w => SIGNS[w.sign]).join(', '), link: link + '#t' + t.id,
-    key: 'task-' + p.id + '-' + t.id + '-' + t.why.map(w => w.sign).join('-'), time: t.at, text: t.why.map(w => w.text).filter(Boolean).join(' ') || p.name,
-  }));
-  return rss('Project ' + p.id + ': ' + p.name, link, tasks.concat(commentItems(p.comments)));
+  return rss('Project ' + p.id + ': ' + p.name, PAGE + 'project.html?id=' + p.id, commentItems(p.comments));
 }
 
 module.exports = { commentFeeds, projectFeed, rss };
