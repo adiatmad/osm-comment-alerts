@@ -161,7 +161,7 @@ function drawProject() {
   $('limit').hidden = !p.complete || p.matched;
   $('limit').textContent = p.sandbox ? 'This is a sandbox project: its uploads are practice and not in the real OSM. So this page can only show rejected tasks and what validators wrote.'
     : 'Most tasks have no upload with this project’s hashtag, so uploads can’t be matched to tasks. This page can only show rejected tasks and what validators wrote.';
-  $('againtitle').textContent = again.length ? 'Tasks to check again (' + again.length + ')' : p.complete ? 'No tasks with warning signs' : 'No tasks with warning signs yet';
+  $('againtitle').textContent = again.length ? 'Tasks to check again (' + again.length + ')' : !p.complete ? 'No tasks with warning signs yet' : p.matched ? 'No tasks with warning signs' : 'No rejected tasks';
   $('learntext').textContent = p.themes.length
     ? 'From what validators wrote in this project. Most common first. Only comments in English, and a few words in other languages, are sorted.'
     : 'Validators wrote nothing here that points to a training need. That says little: many validators fix problems without a comment.';
