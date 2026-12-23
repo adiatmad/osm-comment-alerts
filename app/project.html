@@ -179,12 +179,17 @@ function drawProject() {
   const colour = task => (task.why ? '#ffd60a' : random.includes(task) ? '#fff' : null);
   [...p.tasks].sort((a, b) => Boolean(colour(a)) - Boolean(colour(b))).forEach(task => L.polygon(task.ring, { color: '#0b2f3a', weight: colour(task) ? 2 : .7, fillColor: colour(task) || '#0b2f3a', fillOpacity: colour(task) ? .75 : .06 })
     .bindTooltip('Task ' + task.id + (task.why ? ': check again' : random.includes(task) ? ': random' : ''))
-    .on('click', () => {
-      const i = again.indexOf(task);
-      if (i >= limit) { limit = i + 1; drawAgain(); }
-      goTo('t' + task.id);
-    }).addTo(shapes));
+    .on('click', () => show(task)).addTo(shapes));
+  // Tasks can be tiny on the map of a whole project, so the ones that matter also get a dot.
+  [...random, ...again].forEach(task => L.circleMarker(middle(task.ring), { radius: 6, weight: 2, color: '#0b2f3a', fillColor: colour(task), fillOpacity: 1 })
+    .bindTooltip('Task ' + task.id + (task.why ? ': check again' : ': random')).on('click', () => show(task)).addTo(shapes));
   map.fitBounds(p.tasks.map(task => middle(task.ring)), { padding: [30, 30] });
+}
+
+function show(task) {
+  const i = again.indexOf(task);
+  if (i >= limit) { limit = i + 1; drawAgain(); }
+  goTo('t' + task.id);
 }
 
 async function openProject(id) {
@@ -201,7 +206,9 @@ async function openProject(id) {
     return;
   }
   drawProject();
-  if (location.hash) goTo(location.hash.slice(1));
+  // Links in the RSS feed point at one task.
+  const linked = p.tasks.find(t => '#t' + t.id === location.hash);
+  if (linked) show(linked);
 }
 
 async function start() {

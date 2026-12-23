@@ -35,7 +35,8 @@ async function collect(id, saved, deadline, get = getJson) {
   const state = saved || { id, events: {}, changesets: {}, talks: {} };
   const summary = await get(TM + id + '/queries/summary/');
   if (state.lastUpdated !== summary.lastUpdated || !state.tasksDone) await collectTasks(id, state, summary, deadline, get);
-  await collectChangesets(id, state, deadline, get);
+  // OSM is sometimes too busy. What was read so far is kept, and the next run goes on from there.
+  await collectChangesets(id, state, deadline, get).catch(e => console.warn('Project ' + id + ', changesets: ' + e.message));
   return state;
 }
 
@@ -97,14 +98,15 @@ async function collectChangesets(id, state, deadline, get) {
   const read = async (from, to, onPage) => {
     while (to > from) {
       if (Date.now() > deadline) return false;
-      const page = (await get(OSM + 'changesets.json?limit=100&bbox=' + state.info.box.join(',') + '&time=' + iso(from) + ',' + iso(to))).changesets;
+      // One month at a time: OSM gives up on longer periods.
+      const since = Math.max(from, to - 30 * DAY);
+      const page = (await get(OSM + 'changesets.json?limit=100&bbox=' + state.info.box.join(',') + '&time=' + iso(since) + ',' + iso(to))).changesets;
       page.filter(c => tag.test((c.tags?.comment || '') + ' ' + (c.tags?.hashtags || ''))).forEach(c => {
         state.changesets[c.id] = { by: c.user || '', from: c.created_at, to: c.closed_at || c.created_at, talks: c.comments_count,
           box: c.min_lon === undefined ? null : [c.min_lon, c.min_lat, c.max_lon, c.max_lat], about: plain((c.tags?.comment || '').replace(/#\S+/g, '')).slice(0, 140) };
       });
       const oldest = page.length && +new Date(page.at(-1).created_at);
-      if (page.length < 100 || oldest >= to) break;
-      to = oldest;
+      to = page.length < 100 || oldest >= to ? since : oldest;
       onPage?.(to);
     }
     return true;

@@ -68,6 +68,17 @@ test('an unfinished project makes no claims that need all data, and goes on late
   assert.deepEqual([report(second).complete, why(report(second), 1)], [true, ['empty', 'thin']]);
 });
 
+test('keeps its progress when OSM is too busy', async () => {
+  let calls = 0;
+  const w = world({ 1: [mapped('m')] }, [upload(1, 'm', 0, 1)], { fail: url => url.includes('changesets.json') && ++calls > 1 });
+  w.summary.created = '2026-06-01T00:00:00';
+  const first = await collect(7, null, later(), w.get);
+  assert.deepEqual([first.changesetsDone, Object.keys(first.changesets).length, calls], [undefined, 1, 2]);
+  calls = -99;
+  const second = await collect(7, first, later(), w.get);
+  assert.equal(report(second).complete, true);
+});
+
 test('asks only for what is new', async () => {
   const w = world({ 1: [mapped('m')], 2: [mapped('m')] }, [upload(1, 'm', 0, 1, { comments_count: 1 })]);
   const saved = await collect(7, null, later(), w.get);
