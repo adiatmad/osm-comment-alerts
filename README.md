@@ -129,7 +129,7 @@ Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.or
 
 OSM's list only goes back about two days. If the hourly runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
 
-**The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
+**The projects** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 

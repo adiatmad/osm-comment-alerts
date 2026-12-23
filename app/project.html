@@ -264,7 +264,12 @@ function drawMap() {
   $('imagery').textContent = image.says;
   photo = L.tileLayer(image.url, { maxZoom: 21, maxNativeZoom: image.zoom, attribution: image.credit });
   // Imagery is not equally sharp everywhere. Where the closest level is missing, the next one is enlarged.
-  photo.on('tileerror', e => { if (e.coords.z === photo.options.maxNativeZoom && e.coords.z > 16) { photo.options.maxNativeZoom--; setTimeout(() => photo.redraw(), 0); } });
+  photo.on('tileerror', e => {
+    if (e.coords.z > photo.options.maxNativeZoom || e.coords.z <= 16) return;
+    photo.options.maxNativeZoom = e.coords.z - 1;
+    // Adding the layer again makes Leaflet work out the new tile size. redraw() doesn't.
+    setTimeout(() => { if (map.hasLayer(photo)) photo.remove().addTo(map); }, 0);
+  });
   states = L.layerGroup(); drawn = L.layerGroup();
   const text = Object.fromEntries(STATES);
   p.tasks.forEach(t => L.polygon(t.ring, { color: '#0b2f3a', weight: 1, fillColor: t.is === 'open' || t.is === 'cloudy' ? '#fff' : colour(t.is), fillOpacity: t.is === 'open' || t.is === 'cloudy' ? .25 : .7 })
