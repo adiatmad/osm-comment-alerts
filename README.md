@@ -1,0 +1,75 @@
+# OSM comment alerts
+
+Get a Google Chat message when somebody comments on an OpenStreetMap changeset that carries your project's hashtag.
+
+Mappers often ask questions or report problems in changeset comments. The mapper gets an email. The project team doesn't. This script tells the team, so nobody waits for an answer.
+
+It's free, runs in your own Google account, and needs no server.
+
+![Tests](https://github.com/adiatmad/osm-comment-alerts/actions/workflows/tests.yml/badge.svg)
+
+## What you get
+
+```
+OSM changeset comments: 1 new
+
+Changeset by new_mapper
+local_mapper: This road is a river. Can you check it again?
+new_mapper: Thank you, I will fix it today.
+https://www.openstreetmap.org/changeset/123456789
+```
+
+- One message per check, and none when there is nothing new.
+- Comments from the whole world, or only from areas you choose.
+- Forum posts that use your words, for example `HOT`. You can switch this off.
+
+## Set it up (about 10 minutes)
+
+You need a Google Chat space where you may add webhooks. Personal Google accounts usually can't do this.
+
+1. **Get the chat address.** In Google Chat, open the space, select its name, then **Apps & integrations → Webhooks**. Add one and copy its address. Keep it secret: anyone who has it can post in your space.
+2. **Create the script.** Go to [script.new](https://script.new). Delete what is there and paste all of [`Code.gs`](Code.gs).
+3. **Choose your hashtag.** At the top of the code, change `hotosm` to your own hashtag, without `#`. Save.
+4. **Add two properties.** Select **Project Settings** (the gear), then **Add script property**:
+
+   | Property | Value |
+   |---|---|
+   | `CHAT_WEBHOOK_URL` | The address from step 1 |
+   | `CONTACT` | Your email or OSM user name. OSM asks scripts to say who runs them |
+
+5. **Try it.** Back in the editor, choose `preview` and select **Run**. Google asks for permission the first time. The log shows what the last 1,000 OSM comments would have sent you. Nothing is sent.
+6. **Start it.** Choose `setup` and select **Run**. A test message appears in your space, and the script then checks every hour.
+
+## Change it
+
+All settings are at the top of `Code.gs`.
+
+| Setting | Example | Meaning |
+|---|---|---|
+| `HASHTAGS` | `['hotosm', 'myproject']` | `hotosm` also finds `hotosm-project-123` |
+| `AREAS` | `[[95, -11, 141, 6]]` | Only this box: west, south, east, north. `[]` means the whole world |
+| `FORUM_WORDS` | `['HOT']` | Words in capitals must match exactly. `[]` switches the forum off |
+
+If you switch the forum on later, run `setup` again.
+
+**To stop:** in the editor, select **Triggers** (the clock) and delete the trigger.
+
+## Good to know
+
+- **Quiet is normal.** Few changeset comments are about any one project. Run `preview` first to see whether it's worth it for you.
+- **Areas are boxes, not borders.** Changesets just outside a country can pass too.
+- **When something breaks, you hear about it.** Google emails you when a run fails. An empty answer from OSM counts as a failure.
+- **After a stop,** it catches up on about the last 1,000 comments worldwide, roughly one to two days. The forum only covers the last 50 posts, about two hours.
+- **Comments are public, but people are not targets.** Use this to answer mappers, not to track them. Be careful in places where being known as a mapper can put someone at risk.
+
+## How it works
+
+Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.org/history/comments), asks the OSM API which changesets they belong to, and keeps those with your hashtag. It remembers only the number of the last comment it read. It moves on only after the message was delivered.
+
+To test a change on your computer: `node --test test/*.test.js` (Node 22, nothing to install).
+
+## Licence and credits
+
+[GPL-3.0](LICENSE). Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Built with AI assistance.
+
+This is not an official tool of OpenStreetMap or the Humanitarian OpenStreetMap Team.
