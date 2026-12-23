@@ -8,13 +8,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { collect, report, getJson } = require('./project.js');
 const { steps, facts, byUrgency, follow } = require('./steps.js');
+const { readAll } = require('./all.js');
 const { commentFeeds, projectFeed } = require('./feeds.js');
 
 const PAGE = 'https://adiatmad.github.io/osm-comment-alerts/';
 const DAYS = 30;
 // Phones only load the last week unless somebody asks for more.
 const FIRST_DAYS = 7;
-const PROJECT_MINUTES = 12;
+const PROJECT_MINUTES = 12, ALL_MINUTES = 10;
 const NEIS = 'https://resultmaps.neis-one.org/osm-discussions';
 const ROOT = path.join(__dirname, '..');
 const { iso1A2Code, borders } = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'lib/country-coder.js'), 'utf8') + ';countryCoder');
@@ -141,38 +142,58 @@ function projectNumbers(text) {
   return [...new Set(text.split('\n').map(line => line.replace(/#.*/, '').trim()).filter(line => /^\d+$/.test(line)).map(Number))];
 }
 
+/** Adds the next steps to the numbers, and remembers when the first one changed. */
+function finish(state, extra, updated) {
+  const result = { ...report(state, extra), updated };
+  Object.assign(result, { steps: steps(result), facts: facts(result) });
+  // A half-read project can still change its mind, so the feed waits.
+  if (result.complete) state.history = follow(state.history, result.steps[0], Date.now());
+  result.history = state.history || [];
+  return result;
+}
+
 /** A project that fails must not stop the others or the comments. Its last good report stays online. */
 async function buildProjects(changesets, write) {
   const cache = path.join(ROOT, 'cache'), list = [];
   fs.mkdirSync(cache, { recursive: true });
   const ids = projectNumbers(fs.readFileSync(path.join(ROOT, 'projects.txt'), 'utf8'));
   const deadline = Date.now() + PROJECT_MINUTES * 6e4;
+  const byProject = {};
+  changesets.forEach(c => c.tags.forEach(t => { const m = /^hotosm-project-(\d+)$/.exec(t); if (m) (byProject[m[1]] ??= []).push(c); }));
+  const publish = (result, more) => {
+    write('projects/' + result.id + '.json', JSON.stringify(result));
+    write('feeds/project/' + result.id + '.xml', projectFeed(result));
+    const { kind, title, why, size } = result.steps[0];
+    list.push({ id: result.id, name: result.name, organisation: result.organisation, status: result.status, updated: result.updated, counts: result.counts, step: { kind, title, why, size }, ...more });
+  };
   for (const [i, id] of ids.entries()) {
     const file = path.join(cache, id + '.json');
     let result;
     try {
       const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
       // Every project gets a fair share of the time that is left.
-      const extra = changesets.filter(c => c.tags.includes('hotosm-project-' + id));
-      const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i), undefined, extra);
-      result = { ...report(state, extra), updated: new Date().toISOString() };
-      Object.assign(result, { steps: steps(result), facts: facts(result) });
-      // A half-read project can still change its mind, so the feed waits.
-      if (result.complete) state.history = follow(state.history, result.steps[0], Date.now());
-      result.history = state.history || [];
+      const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i), undefined, byProject[id]);
+      result = finish(state, byProject[id], new Date().toISOString());
       fs.writeFileSync(file, JSON.stringify(state));
     } catch (e) {
       console.warn('Project ' + id + ': ' + e.message);
       try { result = readPage('projects/' + id + '.json'); } catch (again) { console.warn(again.message); }
     }
     if (!result?.steps) continue;
-    write('projects/' + id + '.json', JSON.stringify(result));
-    write('feeds/project/' + id + '.xml', projectFeed(result));
-    const { kind, title, why, size } = result.steps[0];
-    list.push({ id, name: result.name, organisation: result.organisation, status: result.status, complete: result.complete, updated: result.updated, counts: result.counts, step: { kind, title, why, size } });
-    console.log(`Project ${id}: ${result.read} of ${result.tasks.length} tasks with history, complete: ${result.complete}. ${title}: ${why}`);
+    publish(result, { followed: true, complete: result.complete });
+    console.log(`Project ${id}: ${result.read} of ${result.tasks.length} tasks with history, complete: ${result.complete}. ${result.steps[0].title}: ${result.steps[0].why}`);
   }
-  write('projects.json', JSON.stringify(list.sort(byUrgency)));
+
+  const folder = path.join(cache, 'all');
+  const all = await readAll(folder, new Set(ids), Date.now() + ALL_MINUTES * 6e4);
+  const updated = new Date().toISOString();
+  for (const state of all.states) {
+    const before = JSON.stringify(state.history);
+    publish(finish(state, byProject[state.id], updated), { complete: true });
+    if (JSON.stringify(state.history) !== before) fs.writeFileSync(path.join(folder, state.id + '.json'), JSON.stringify(state));
+  }
+  list.forEach(p => { p.country = all.countries?.[p.id] || all.states.find(s => s.id === p.id)?.country || []; });
+  write('projects.json', JSON.stringify({ updated, total: all.total, projects: list.sort(byUrgency) }));
 }
 
 /** Browsers keep files for a while. The stamp changes with the content, so a new page never meets an old style or script. */

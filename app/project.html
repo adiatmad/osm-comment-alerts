@@ -15,10 +15,10 @@
   <nav aria-label="Pages"><a href="./">Comments</a><a href="project.html" aria-current="page">Projects</a></nav>
   <div id="listhead">
     <h1>What does each project need next?</h1>
-    <p>For people who manage projects in the HOT Tasking Manager. The project that needs somebody first is on top.</p>
-    <form id="form">
-      <div><label for="id">Project number</label><input id="id" inputmode="numeric" autocomplete="off" placeholder="For example 70198"></div>
-      <button id="open" class="main">Open project</button>
+    <p>For people who manage projects in the HOT Tasking Manager. Every published project is here.</p>
+    <form id="form" role="search">
+      <div class="wide"><label for="find">Find your project</label><input id="find" type="search" autocomplete="off" placeholder="Number, name, organisation or country"></div>
+      <button id="open" class="main">Find</button>
     </form>
   </div>
   <div id="projecthead" hidden>
@@ -27,7 +27,13 @@
   </div>
 </header>
 <p id="status" role="status">Loading…</p>
-<main id="list" hidden><ul id="projects"></ul></main>
+<main id="list" hidden>
+  <h2 id="listtitle" tabindex="-1" aria-live="polite"></h2>
+  <p id="listtext"></p>
+  <p class="do" id="listdo"></p>
+  <ul id="projects"></ul>
+  <button id="moreprojects" class="plain" hidden>Show more projects</button>
+</main>
 <main id="project" hidden>
   <div id="step">
     <p class="small" id="half" hidden></p>
@@ -56,7 +62,7 @@
     </section>
     <section id="back">
       <h2 id="backtitle"></h2>
-      <p>Look at these once more. A validator found a problem here before.</p>
+      <p id="backtext"></p>
       <ul id="backlist" class="list"></ul>
       <button id="moreback" class="plain" hidden>Show all of them</button>
     </section>
@@ -139,15 +145,59 @@ function bar(counts) {
 
 /* The list */
 
+const ROWS = 20;
+let list, rows = ROWS;
+const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const isNumbers = text => /^#?\d+([\s,]+#?\d+)*$/.test(text);
+
+// The list of a manager stays in the browser: no account, and nobody else sees it.
+function mine() { try { return JSON.parse(localStorage.getItem('my-projects')) || []; } catch (e) { return []; } }
+function keep(id, wanted) {
+  try { localStorage.setItem('my-projects', JSON.stringify(mine().filter(x => x !== id).concat(wanted ? id : []))); return true; } catch (e) { return false; }
+}
+function keepButton(id, changed = () => {}) {
+  const text = () => (mine().includes(id) ? 'Remove from my list' : 'Add to my list');
+  const b = button(text(), () => {
+    b.textContent = keep(id, !mine().includes(id)) ? text() : 'Your browser doesn’t allow this page to save a list';
+    changed();
+  });
+  return b;
+}
+
+/** Every word has to fit. Numbers can be several: 70198, 70956. */
+function search(query) {
+  if (isNumbers(query)) { const ids = query.match(/\d+/g).map(Number); return list.projects.filter(x => ids.includes(x.id)); }
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  return list.projects.filter(x => words.every(w => x.text.includes(w)));
+}
+
+function row(x) {
+  return el('li', {},
+    el('div', {}, el('h3', {}, el('a', { href: '?id=' + x.id }, x.name)), el('p', { className: 'small' }, [x.id, x.organisation, x.country.join(', '), x.status === 'ARCHIVED' && 'archived'].filter(Boolean).join(' · ')), bar(x.counts)),
+    el('div', {}, el('p', { className: 'need' }, x.step.title), el('p', {}, x.step.why), el('p', { className: 'small' }, freshness(x.updated) + (x.complete ? '' : '. Not fully read yet.')), el('p', { className: 'do' }, keepButton(x.id, () => { if (!$('find').value.trim()) drawList(); }))));
+}
+
+function drawList() {
+  const query = $('find').value.trim(), own = mine();
+  const found = query ? search(query) : list.projects.filter(x => (own.length ? own.includes(x.id) : x.followed));
+  const reading = list.total > list.projects.length ? ' The page has read ' + list.projects.length + ' of ' + list.total + ' projects so far, the rest follow.' : '';
+  history.replaceState(null, '', query ? '?q=' + encodeURIComponent(query) : location.pathname);
+  $('listtitle').textContent = query ? (found.length ? plural(found.length, 'project') : 'No project found') : own.length ? 'My projects' : 'Examples';
+  $('listtext').replaceChildren(...(query && !found.length ? ['Nothing fits “' + query + '”. Only published projects are here. Archived, draft and private ones are not.' + reading, isNumbers(query) && !reading ? el('span', {}, ' An archived project can be added in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), '.') : '']
+    : query || own.length ? [(found.length > 1 ? 'The one that needs somebody first is on top.' : '') + reading] : ['Find your own projects above and add them to your list. The list stays in this browser.' + reading]));
+  $('listdo').replaceChildren(...(!query && own.length ? [(() => { const b = button('Copy a link to my list', () => copy(b, location.origin + location.pathname + '?q=' + own.join(','))); return b; })()] : []));
+  $('projects').replaceChildren(...found.slice(0, rows).map(row));
+  $('moreprojects').hidden = found.length <= rows;
+}
+
 async function openList() {
   document.title = 'Projects · OSM comment finder';
-  let list;
   try { list = await load('projects.json'); } catch (e) { $('status').textContent = 'The projects could not be loaded. Check your connection and reload the page.'; return; }
-  $('status').textContent = list.length ? '' : 'No projects yet. Add one in projects.txt.';
-  $('projects').replaceChildren(...list.map(x => el('li', {},
-    el('div', {}, el('h2', {}, el('a', { href: '?id=' + x.id }, x.name)), el('p', { className: 'small' }, [x.id, x.organisation, x.status === 'ARCHIVED' && 'archived'].filter(Boolean).join(' · ')), bar(x.counts)),
-    el('div', {}, el('p', { className: 'need' }, x.step.title), el('p', {}, x.step.why), el('p', { className: 'small' }, freshness(x.updated) + (x.complete ? '' : '. Not fully read yet.'))))));
+  list.projects.forEach(x => { x.text = plain([x.id, x.name, x.organisation, ...x.country].join(' ')); });
+  $('status').textContent = '';
+  $('find').value = new URLSearchParams(location.search).get('q') || '';
   $('list').hidden = false;
+  drawList();
 }
 
 /* One project */
@@ -157,7 +207,7 @@ async function openProject(id) {
   $('name').textContent = 'Project ' + id;
   $('status').textContent = 'Loading project ' + id + '…';
   try { p = await load('projects/' + id + '.json'); } catch (e) {
-    $('status').replaceChildren(...(e.status === 404 ? ['This page doesn’t follow project ' + id + ' yet. Add its number on a new line in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), ' and select Commit changes. It appears within about an hour. Without access to the repository, GitHub sends your change as a suggestion.'] : ['The project could not be loaded. Check your connection and reload the page.']));
+    $('status').replaceChildren(...(e.status === 404 ? ['Project ' + id + ' is not here. New projects appear within about an hour. Archived, draft and private ones are left out. An archived project can be added in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), '. ', el('a', { href: 'project.html' }, 'Find another project')] : ['The project could not be loaded. Check your connection and reload the page.']));
     return;
   }
   try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }
@@ -189,7 +239,7 @@ function drawProject() {
   $('title').textContent = first.title;
   $('why').textContent = first.why;
   $('act').textContent = first.act || '';
-  $('do').replaceChildren(...actions(first, true), linkTo(TM + p.id, 'Open in Tasking Manager'));
+  $('do').replaceChildren(...actions(first, true), linkTo(TM + p.id, 'Open in Tasking Manager'), keepButton(p.id));
   $('rule').lastElementChild.textContent = first.rule;
   $('bar').replaceChildren(bar(p.counts), el('ul', { className: 'key' }, ...STATES.filter(([key]) => p.counts[key]).map(([key, text]) => el('li', {}, el('span', { className: key }), el('b', {}, String(p.counts[key])), ' ' + text))));
   $('facts').replaceChildren(...p.facts.map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value))));
@@ -200,15 +250,17 @@ function drawProject() {
   drawSample();
   $('back').hidden = !p.sentBack.length;
   $('backtitle').textContent = 'Tasks that were sent back (' + p.sentBack.length + ')';
+  $('backtext').textContent = p.main ? 'A validator found a problem, and nobody has corrected it yet.' : 'Look at these once more. A validator found a problem here before.';
   drawSentBack(FEW);
 
   const topics = p.themes.slice(0, 3), shown = new Set();
-  $('learntext').textContent = topics.length ? 'From what validators wrote in this project, the most common first. Only comments in English, and a few words in other languages, are sorted.'
+  $('learntext').textContent = p.main ? 'This page knows only the OpenStreetMap comments of the last 30 days for this project, not what validators wrote in the Tasking Manager.' + (topics.length ? '' : ' Nothing in them points to a training need.')
+    : topics.length ? 'From what validators wrote in this project, the most common first. Only comments in English, and a few words in other languages, are sorted.'
     : 'Validators wrote nothing here that points to a training need. That is no proof of good mapping: many fix problems without a comment.';
   $('learn').replaceChildren(...topics.flatMap(t => [el('h3', {}, LESSONS[t.name][0] + ' (' + t.count + ')'), el('p', {}, LESSONS[t.name][1]),
     ...t.quotes.filter(q => !shown.has(q.text)).slice(0, 2).map(q => (shown.add(q.text),  el('blockquote', {}, q.text, el('br'), q.task ? linkTo(taskLink(q.task), 'Task ' + q.task) : linkTo(OSM + q.changeset, 'Changeset ' + q.changeset))))]));
-  $('talktitle').textContent = 'Comments on OpenStreetMap, all time (' + p.comments.reduce((n, c) => n + c.comments.length, 0) + ')';
-  $('talk').replaceChildren(...(p.comments.length ? p.comments.slice(0, FEW).map(c => entry(c)) : [el('li', {}, 'Nobody has commented on this project’s changesets.')]));
+  $('talktitle').textContent = 'Comments on OpenStreetMap, ' + (p.main ? 'last 30 days' : 'all time') + ' (' + p.comments.reduce((n, c) => n + c.comments.length, 0) + ')';
+  $('talk').replaceChildren(...(p.comments.length ? p.comments.slice(0, FEW).map(c => entry(c)) : [el('li', {}, p.main ? 'No comments in the last 30 days.' : 'Nobody has commented on this project’s changesets.')]));
   $('more').hidden = p.comments.length <= FEW;
   $('copy').textContent = 'Copy the script for #hotosm-project-' + p.id;
 }
@@ -218,7 +270,7 @@ function drawSentBack(limit) {
   const groups = Object.groupBy ? Object.values(Object.groupBy(p.sentBack, t => t.is + (t.text || ''))) : p.sentBack.map(t => [t]);
   $('backlist').replaceChildren(...groups.slice(0, limit).map(list => el('li', {},
     el('p', {}, ...list.map(t => el('a', { href: taskLink(t.id), target: '_blank', rel: 'noopener', className: 'number' }, 'Task ' + t.id)), 'now ' + Object.fromEntries(STATES)[list[0].is]),
-    el('p', { className: 'said' }, list[0].text ? '“' + list[0].text + '”' : 'The validator left no comment.'))));
+    el('p', { className: 'said' }, list[0].text ? '“' + list[0].text + '”' : p.main ? 'Open the task to see why.' : 'The validator left no comment.'))));
   $('moreback').hidden = groups.length <= limit;
 }
 
@@ -348,16 +400,21 @@ function follow() {
   } else {
     asked++;
     if (map) overview();
-    if (p.steps[0].kind === 'close') $('do').replaceChildren(...actions(p.steps[0], true), linkTo(TM + p.id, 'Open in Tasking Manager'));
+    if (p.steps[0].kind === 'close') $('do').replaceChildren(...actions(p.steps[0], true), linkTo(TM + p.id, 'Open in Tasking Manager'), keepButton(p.id));
     if (location.hash === '#sample') goTo('sample');
   }
 }
 
 $('form').addEventListener('submit', e => {
   e.preventDefault();
-  const id = $('id').value.trim().replace(/^#/, '');
-  if (/^\d+$/.test(id)) location.search = '?id=' + id; else { $('status').textContent = 'Type a project number, for example 70198.'; $('id').focus(); }
+  if (!list) return;
+  const query = $('find').value.trim(), found = query ? search(query) : [];
+  // One number is a clear wish: go there.
+  if (found.length === 1 && isNumbers(query)) location.href = '?id=' + found[0].id;
+  else { rows = ROWS; drawList(); goTo('listtitle'); }
 });
+$('find').addEventListener('input', () => { if (list) { rows = ROWS; drawList(); } });
+$('moreprojects').addEventListener('click', () => { rows += ROWS; drawList(); });
 document.querySelectorAll('#answers button').forEach(b => b.addEventListener('click', () => answer(b.dataset.answer)));
 $('before').addEventListener('click', () => { at--; showTask(); });
 $('next').addEventListener('click', () => { at++; showTask(); });

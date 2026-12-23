@@ -40,8 +40,8 @@ button,summary{cursor:pointer}a:hover,.plain:hover,.go button:hover{text-decorat
 .do{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;margin-top:14px}.do a{padding:10px 0}
 body>#status:not(:empty){padding:22px max(4vw,16px)}
 body>footer{padding:12px max(4vw,16px) 40px}
-#projects{list-style:none;padding:0 max(4vw,16px)}#projects li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 48px;padding:24px 0;border-bottom:1px solid var(--line)}
-#list{display:block}#projects h2{font-size:18px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}#projects .need{font-size:24px;line-height:1.25;font-weight:700}#projects .need+p{margin-top:6px;max-width:62ch}
+#list{padding:22px max(4vw,16px) 0}#listtitle{font-size:22px}#listtext{margin-top:4px;max-width:62ch}#listdo{margin-top:0}#projects{list-style:none}form .wide{flex:1 1 260px;max-width:520px}#projects li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 48px;padding:24px 0;border-bottom:1px solid var(--line)}
+#list{display:block}#projects h3{font-size:18px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}#projects .need{font-size:24px;line-height:1.25;font-weight:700}#projects .need+p{margin-top:6px;max-width:62ch}#projects .do{margin-top:2px}
 .bar{display:flex;gap:2px;height:20px;margin-top:12px}.bar span,.key span{min-width:4px;border:1px solid transparent}#projects .bar{height:10px;max-width:420px}
 .validated{background:var(--validated)}.waiting{background:var(--waiting)}.back{background:var(--back)}.bar .open,.key .open{border-color:var(--soft)}.bar .cloudy,.key .cloudy{border:1px dashed var(--soft)}
 .bar .waiting,.key .waiting{border-color:light-dark(#8a7300,transparent)}
