@@ -94,7 +94,7 @@ const middle = ring => [(Math.min(...ring.map(r => r[0])) + Math.max(...ring.map
 const taskLink = id => 'https://tasks.hotosm.org/projects/' + p.id + '/tasks/?search=' + id;
 
 function reason(w) {
-  if (w.sign === 'empty') return 'Marked as mapped, but no upload for this project touches this task. It may really be empty, or somebody forgot to upload.';
+  if (w.sign === 'empty') return 'Marked as mapped, but no upload for this project touches this task. Often the land is simply empty. Look for buildings: somebody may have forgotten to upload.';
   if (w.sign === 'thin') return 'Validated in ' + (w.sec < 1 ? 'less than a second' : 'about ' + plural(w.sec, 'second')) + (w.together > 1 ? ' (opened together with ' + plural(w.together - 1, 'other task') + ')' : '') + ', and the validator uploaded no change here.';
   return 'Rejected once. Check that the problem was solved.' + (w.text ? ' The validator wrote: “' + w.text + '”' : '');
 }
@@ -147,7 +147,9 @@ function pickRandom(list) {
 }
 
 function drawProject() {
-  const weight = t => t.why.reduce((sum, w) => sum + { empty: 4, thin: 2, rejected: 1 }[w.sign], 0);
+  // Mapping that was hardly checked comes first. Tasks without uploads come last: most turn out to be empty land.
+  const has = (t, sign) => t.why.some(w => w.sign === sign);
+  const weight = t => (has(t, 'empty') ? 0 : 4) + (has(t, 'thin') ? 2 : 0) + (has(t, 'rejected') ? 1 : 0);
   again = p.tasks.filter(t => t.why).sort((a, b) => weight(b) - weight(a) || a.id - b.id);
   random = pickRandom(p.tasks.filter(t => !t.why && t.status === 'VALIDATED'));
   try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }

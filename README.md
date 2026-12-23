@@ -33,6 +33,7 @@ Two of the signs need uploads. The page leaves them out for sandbox projects, wh
 These were chosen by testing, not by guessing. In December 2026 we compared 857 tasks from four projects with what validators decided:
 
 - **Fast mapping, no upload by the mapper, and new mappers did not predict a rejection.** Of 59 tasks mapped in under a minute, none were rejected. Mappers who had joined less than 30 days before had 1.4% of their tasks rejected, others 3.4%. So the page doesn't use these signs.
+- **Nothing uploaded is often harmless.** We looked at three of nine such tasks in DR Congo: all were forest. So these tasks come last in the list.
 - **Thin checks differ a lot between projects.** 0 of 302 validated tasks in one project in Bali, 28 of 238 in one in DR Congo.
 
 A rejection is not proof of bad mapping either, and only 26 tasks were rejected. That's why the page adds ten random tasks: if those have problems too, the list is not enough.
