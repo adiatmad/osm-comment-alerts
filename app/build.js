@@ -2,6 +2,7 @@
 // already has, checks the projects in projects.txt, and writes everything to site/.
 // GitHub runs this every hour.
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -139,6 +140,12 @@ async function buildProjects(changesets, write) {
   write('projects.json', JSON.stringify(list));
 }
 
+/** Browsers keep files for a while. The stamp changes with the content, so a new page never meets an old style or script. */
+function stamp(html) {
+  return html.replace(/(href|src)="(style\.css|shared\.js)"/g, (all, name, file) =>
+    `${name}="${file}?v=${createHash('sha1').update(fs.readFileSync(path.join(__dirname, file))).digest('hex').slice(0, 8)}"`);
+}
+
 async function main() {
   const site = path.join(ROOT, 'site');
   const write = (file, text) => {
@@ -153,7 +160,7 @@ async function main() {
   const countries = [...new Set(borders.features.map(f => f.properties.iso1A2).filter(Boolean))].map(code => [code, names.of(code)]);
   const feeds = commentFeeds(changesets, countries, page?.feeds || []);
 
-  ['index.html', 'project.html', 'shared.js', 'style.css'].forEach(f => write(f, fs.readFileSync(path.join(__dirname, f), 'utf8')));
+  ['index.html', 'project.html', 'shared.js', 'style.css'].forEach(f => write(f, stamp(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
   fs.cpSync(path.join(__dirname, 'vendor'), path.join(site, 'vendor'), { recursive: true });
   write('Code.gs', fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'));
   write('data.json', JSON.stringify({ updated, feeds: feeds.tags, changesets: changesets.filter(isRecent) }));
@@ -165,4 +172,4 @@ async function main() {
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { loadScript, readNew, merge, projectNumbers };
+module.exports = { loadScript, readNew, merge, projectNumbers, stamp };

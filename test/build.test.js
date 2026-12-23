@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { loadScript, readNew, merge, projectNumbers } = require('../app/build.js');
+const { loadScript, readNew, merge, projectNumbers, stamp } = require('../app/build.js');
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const at = days => new Date(NOW - days * 864e5).toISOString();
@@ -60,4 +60,11 @@ test('drops comments that OSM has hidden and comments older than 30 days', () =>
 
 test('reads projects.txt with comments, blanks and doubles', () => {
   assert.deepEqual(projectNumbers('# list\n71055  # DRC\n\n 68745\r\nabc\n71055\n'), [71055, 68745]);
+});
+
+test('both pages load the current style and script', () => {
+  for (const page of ['index.html', 'project.html']) {
+    const html = stamp(require('node:fs').readFileSync(require('node:path').join(__dirname, '../app', page), 'utf8'));
+    assert.match(html, /href="style\.css\?v=[0-9a-f]{8}"[^]*src="shared\.js\?v=[0-9a-f]{8}"/);
+  }
 });
