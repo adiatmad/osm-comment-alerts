@@ -1,14 +1,20 @@
-// Makes the public page: reads the newest OSM comments, adds them to what the page
-// already has, and writes everything to site/. GitHub runs this every hour.
+// Makes the public pages: reads the newest OSM comments, adds them to what the page
+// already has, checks the projects in projects.txt, and writes everything to site/.
+// GitHub runs this every hour.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { collect, report } = require('./project.js');
+const { commentFeeds, projectFeed } = require('./feeds.js');
 
 const PAGE = 'https://adiatmad.github.io/osm-comment-alerts/';
-const DAYS = 14;
+const DAYS = 30;
+// Phones only load the last week unless somebody asks for more.
+const FIRST_DAYS = 7;
+const PROJECT_MINUTES = 12;
 const ROOT = path.join(__dirname, '..');
-const { iso1A2Code } = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'lib/country-coder.js'), 'utf8') + ';countryCoder');
+const { iso1A2Code, borders } = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'lib/country-coder.js'), 'utf8') + ';countryCoder');
 
 /** Uses the reading functions of Code.gs, so the page and the script always agree. */
 function loadScript(fetch) {
@@ -89,26 +95,73 @@ function merge(old, fresh, now) {
 }
 
 /** Stops on any answer except "no page yet": otherwise one bad hour would wipe the history. */
-function readOld() {
-  const response = curl(PAGE + 'data.json');
-  if (response.getResponseCode() === 404) return [];
-  if (response.getResponseCode() !== 200) throw new Error('Could not read the current page: error ' + response.getResponseCode());
-  return JSON.parse(response.getContentText()).changesets;
+function readPage(file) {
+  const response = curl(PAGE + file);
+  if (response.getResponseCode() === 404) return null;
+  if (response.getResponseCode() !== 200) throw new Error('Could not read ' + file + ': error ' + response.getResponseCode());
+  return JSON.parse(response.getContentText());
 }
 
 function round(n) { return Math.round(n * 1000) / 1000; }
 function cut(text, max) { return text.length > max ? text.slice(0, max).trimEnd() + '…' : text; }
 
-if (require.main === module) {
-  const changesets = merge(readOld(), readNew(loadScript(curl)), Date.now());
-  const site = path.join(ROOT, 'site');
-  fs.mkdirSync(site, { recursive: true });
-  fs.copyFileSync(path.join(__dirname, 'index.html'), path.join(site, 'index.html'));
-  fs.cpSync(path.join(__dirname, 'vendor'), path.join(site, 'vendor'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'Code.gs'), path.join(site, 'Code.gs'));
-  const json = JSON.stringify({ updated: new Date().toISOString(), changesets });
-  fs.writeFileSync(path.join(site, 'data.json'), json);
-  console.log(changesets.length + ' changesets with recent comments, ' + Math.round(json.length / 1000) + ' kB.');
+function projectNumbers(text) {
+  return [...new Set(text.split('\n').map(line => line.replace(/#.*/, '').trim()).filter(line => /^\d+$/.test(line)).map(Number))];
 }
 
-module.exports = { loadScript, readNew, merge };
+/** A project that fails must not stop the others or the comments. Its last good report stays online. */
+async function buildProjects(changesets, write) {
+  const cache = path.join(ROOT, 'cache'), list = [];
+  fs.mkdirSync(cache, { recursive: true });
+  const ids = projectNumbers(fs.readFileSync(path.join(ROOT, 'projects.txt'), 'utf8'));
+  const deadline = Date.now() + PROJECT_MINUTES * 6e4;
+  for (const [i, id] of ids.entries()) {
+    const file = path.join(cache, id + '.json');
+    let result;
+    try {
+      const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+      // Every project gets a fair share of the time that is left.
+      const state = await collect(id, saved, Date.now() + (deadline - Date.now()) / (ids.length - i));
+      fs.writeFileSync(file, JSON.stringify(state));
+      result = { ...report(state, changesets.filter(c => c.tags.includes('hotosm-project-' + id))), updated: new Date().toISOString() };
+    } catch (e) {
+      console.warn('Project ' + id + ': ' + e.message);
+      try { result = readPage('projects/' + id + '.json'); } catch (again) { console.warn(again.message); }
+    }
+    if (!result) continue;
+    write('projects/' + id + '.json', JSON.stringify(result));
+    write('feeds/project/' + id + '.xml', projectFeed(result));
+    const again = result.tasks.filter(t => t.why).length;
+    list.push({ id, name: result.name, again, complete: result.complete });
+    console.log(`Project ${id}: ${result.read} of ${result.tasks.length} tasks with history, ${result.totals.uploads} changesets, ${again} to check again, complete: ${result.complete}`);
+  }
+  write('projects.json', JSON.stringify(list));
+}
+
+async function main() {
+  const site = path.join(ROOT, 'site');
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(site, file)), { recursive: true });
+    fs.writeFileSync(path.join(site, file), text);
+  };
+  const now = Date.now(), updated = new Date(now).toISOString();
+  const page = readPage('data.json'), older = readPage('older.json');
+  const changesets = merge([...(older?.changesets || []), ...(page?.changesets || [])], readNew(loadScript(curl)), now);
+  const isRecent = c => now - new Date(c.comments.at(-1).time) < FIRST_DAYS * 864e5;
+  const names = new Intl.DisplayNames(['en'], { type: 'region' });
+  const countries = [...new Set(borders.features.map(f => f.properties.iso1A2).filter(Boolean))].map(code => [code, names.of(code)]);
+  const feeds = commentFeeds(changesets, countries, page?.feeds || []);
+
+  ['index.html', 'project.html', 'shared.js', 'style.css'].forEach(f => write(f, fs.readFileSync(path.join(__dirname, f), 'utf8')));
+  fs.cpSync(path.join(__dirname, 'vendor'), path.join(site, 'vendor'), { recursive: true });
+  write('Code.gs', fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'));
+  write('data.json', JSON.stringify({ updated, feeds: feeds.tags, changesets: changesets.filter(isRecent) }));
+  write('older.json', JSON.stringify({ updated, changesets: changesets.filter(c => !isRecent(c)) }));
+  Object.entries(feeds.files).forEach(([file, text]) => write('feeds/' + file, text));
+  console.log(changesets.length + ' changesets with recent comments, ' + Object.keys(feeds.files).length + ' feeds.');
+  await buildProjects(changesets, write);
+}
+
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+
+module.exports = { loadScript, readNew, merge, projectNumbers };

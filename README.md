@@ -2,13 +2,43 @@
 
 **Look first, no setup: [adiatmad.github.io/osm-comment-alerts](https://adiatmad.github.io/osm-comment-alerts/)**
 
-Type your project's hashtag to see recent comments on its changesets in all countries. The country list then shows only the countries where that hashtag has comments. Narrow it down further to comments that may still need a reply, or to mappers who joined in the last 30 days. You can share a search as a link:
+There are two pages.
+
+**[Comments](https://adiatmad.github.io/osm-comment-alerts/)** finds recent comments on OSM changesets. Type your project's hashtag to search all countries. The country list then shows only the countries where that hashtag has comments. Choose 7, 14 or 30 days, and narrow it down to comments that may still need a reply, or to mappers who joined in the last 30 days. You can share a search as a link:
 
 - [Comments with #hotosm, all countries](https://adiatmad.github.io/osm-comment-alerts/?tag=hotosm)
 - [All comments in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID)
 - [New mappers in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID&show=new)
 
-To hear about new comments without looking, use the script below.
+**[Project check](https://adiatmad.github.io/osm-comment-alerts/project.html)** helps you evaluate one HOT Tasking Manager project. It lists the tasks that need a second look, shows what mappers need to learn from what validators wrote, and has every OSM comment on the project since it began. You check the tasks yourself and mark each one Fine or Problem. Your results stay in your browser, and you can copy them to a spreadsheet.
+
+## Add a project
+
+1. Open [`projects.txt`](projects.txt) and select the pencil.
+2. Add the project number on a new line.
+3. Select **Commit changes**. The page collects the project within about an hour. Large ones take longer and show how far they are.
+
+Remove projects you no longer need. Each one costs the Tasking Manager some work every hour.
+
+## Which warning signs
+
+| Sign | What it means | What it doesn't mean |
+|---|---|---|
+| Nothing uploaded | The task is marked as mapped, but no changeset of this project touches it | It may really be empty |
+| Little sign of a check | Validated in under 15 seconds, and the validator changed nothing. When many tasks were opened together, the time is shared between them | The mapping may still be fine |
+| Rejected before | A validator sent it back once | It may be solved long ago |
+
+These were chosen by testing, not by guessing. In December 2026 we compared 857 tasks from four projects with what validators decided:
+
+- **Fast mapping, no upload by the mapper, and new mappers did not predict a rejection.** Of 59 tasks mapped in under a minute, none were rejected. Mappers who had joined less than 30 days before had 1.4% of their tasks rejected, others 3.4%. So the page doesn't use these signs.
+- **Thin checks differ a lot between projects.** 0 of 302 validated tasks in one project in Bali, 28 of 238 in one in DR Congo.
+
+A rejection is not proof of bad mapping either, and only 26 tasks were rejected. That's why the page adds ten random tasks: if those have problems too, the list is not enough.
+
+## Alerts
+
+- **RSS:** each country, hashtag and project has a feed. Choose one on the page and copy its address into a feed reader. The project feed also brings new tasks to check. Country and hashtag feeds hold the last 30 days, 50 entries at most.
+- **Google Chat:** use the script below.
 
 ## The alert script
 
@@ -78,7 +108,9 @@ If you switch the forum on later, run `setup` again.
 
 Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.org/history/comments), asks the OSM API which changesets they belong to, and keeps those with your hashtag. It remembers only the number of the last comment it read. It moves on only after the message was delivered.
 
-**The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 14 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
+**The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 30 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
+
+**The project check** ([`app/project.js`](app/project.js)) reads the history of every task from the Tasking Manager and all changesets in the project's area from OSM, then only what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. Changesets are matched to tasks by their outer box, so a wide changeset can hide an empty task. Names of mappers and validators are left out of the task list.
 
 GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 

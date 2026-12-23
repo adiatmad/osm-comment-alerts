@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project check · OSM comment finder</title>
+<meta name="description" content="Find the tasks in a HOT Tasking Manager project that need a second look, and see what mappers need to learn.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14v9H8l-4 4v-4H1z' fill='%230b2f3a'/%3E%3Cpath d='M4 5h8M4 8h5' stroke='%23ffd60a' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Pages"><a href="./">Comments</a><a href="project.html" aria-current="page">Project check</a></nav>
+  <h1>Project check</h1>
+  <p>Find the tasks in a HOT Tasking Manager project that need a second look, and see what mappers need to learn.</p>
+  <form id="form">
+    <div><label for="id">Project number</label><input id="id" inputmode="numeric" autocomplete="off" placeholder="For example 71055"></div>
+    <button id="open">Open project</button>
+  </form>
+  <ul id="tags" aria-label="Projects on this page"></ul>
+</header>
+<main>
+  <div id="left">
+    <p id="status" role="status">Choose a project.</p>
+    <p id="facts" class="small"></p>
+    <p id="updated" class="small"></p>
+    <p id="key" class="small" hidden>On the map, yellow tasks need a second look. White ones are the random tasks.</p>
+    <div id="body" hidden>
+      <section>
+        <h2 id="againtitle"></h2>
+        <p>These are warning signs, not mistakes. Open each task, compare it with the imagery and decide yourself.</p>
+        <div id="result" role="status"></div>
+        <button id="copyresult" class="plain">Copy my results</button>
+        <ul id="again" class="list"></ul>
+        <button id="more" class="plain" hidden>Show more</button>
+      </section>
+      <section>
+        <h2>Random tasks to compare</h2>
+        <p>Check these too. They show no warning sign. If they also have problems, the trouble is in the whole project and not only in the list above.</p>
+        <ul id="random" class="list"></ul>
+      </section>
+      <section>
+        <h2>What to look for in a task</h2>
+        <ol class="points">
+          <li>Every building in the imagery is drawn, and nothing is drawn that isn't there.</li>
+          <li>Buildings match the project imagery. Shadows and other imagery can mislead.</li>
+          <li>Corners are square where they should be, and buildings don't share points with roads or each other.</li>
+          <li>Tags follow the project instructions.</li>
+        </ol>
+      </section>
+      <section>
+        <h2>What mappers need to learn</h2>
+        <p id="learntext"></p>
+        <div id="learn"></div>
+      </section>
+      <section>
+        <h2 id="talktitle"></h2>
+        <ul id="talk" class="list"></ul>
+      </section>
+      <section>
+        <h2>Get alerts</h2>
+        <p>The RSS feed brings new tasks to check and new comments. Paste its address in a feed reader, such as Feedly or Thunderbird.</p>
+        <button id="feed" class="plain">Copy the RSS address</button>
+        <p>For Google Chat, copy this script and follow the <a href="https://github.com/adiatmad/osm-comment-alerts#set-it-up-about-10-minutes">setup guide</a>. It brings new comments, not the tasks to check.</p>
+        <button id="copy" class="plain">Copy the script</button>
+      </section>
+    </div>
+    <footer>
+      <p>This page can't see whether a building was drawn correctly. Only a person who compares the task with the imagery can. <a href="https://github.com/adiatmad/osm-comment-alerts#which-warning-signs">How the warning signs were chosen</a>.</p>
+      <p>Your results stay in this browser. Data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and the <a href="https://tasks.hotosm.org">HOT Tasking Manager</a>. <a href="https://github.com/adiatmad/osm-comment-alerts">Source code</a>. Not an official OpenStreetMap or HOT service. Built with AI assistance.</p>
+    </footer>
+  </div>
+  <div id="map" role="region" aria-label="Map of the tasks"></div>
+</main>
+<script src="vendor/leaflet.js"></script>
+<script src="shared.js"></script>
+<script>
+{
+const PAGE_SIZE = 15, RANDOM = 10;
+let p, again = [], random = [], limit = PAGE_SIZE, map, shapes, code, answers = {};
+
+const LEARN = {
+  missing: ['Finding every building', 'Validators found or added missing buildings. Practise scanning a task in rows, zoomed in.'],
+  align: ['Matching the imagery', 'Mapping was shifted or used other imagery. Show how to check the offset and the project imagery first.'],
+  square: ['Building shapes', 'Corners were not square or shapes were wrong. Show the Q key, and when a building is really round.'],
+  joined: ['Joined or overlapping features', 'Buildings shared points or overlapped. Show how to disconnect them and how to use the Issues panel.'],
+  old: ['Buildings that no longer exist', 'Old mapping was left in place. Practise comparing existing data with the imagery before drawing.'],
+  tags: ['Tags', 'Tags were wrong or missing. Go through the project’s tag list with two or three examples.'],
+};
+const middle = ring => [(Math.min(...ring.map(r => r[0])) + Math.max(...ring.map(r => r[0]))) / 2, (Math.min(...ring.map(r => r[1])) + Math.max(...ring.map(r => r[1]))) / 2];
+const taskLink = id => 'https://tasks.hotosm.org/projects/' + p.id + '/tasks/?search=' + id;
+
+function reason(w) {
+  if (w.sign === 'empty') return 'Marked as mapped, but no upload for this project touches this task. It may really be empty, or somebody forgot to upload.';
+  if (w.sign === 'thin') return 'Validated in ' + (w.sec < 1 ? 'less than a second' : 'about ' + plural(w.sec, 'second')) + (w.together > 1 ? ' (opened together with ' + plural(w.together - 1, 'other task') + ')' : '') + ', and the validator uploaded no change here.';
+  return 'Rejected once. Check that the problem was solved.' + (w.text ? ' The validator wrote: “' + w.text + '”' : '');
+}
+
+function taskItem(t) {
+  const li = el('li', { id: 't' + t.id, tabIndex: -1 }, el('h3', {}, 'Task ' + t.id));
+  (t.why || []).forEach(w => li.append(el('p', { className: 'said' }, reason(w))));
+  const at = middle(t.ring);
+  const pick = (value, text) => el('button', { type: 'button', className: 'pick', ariaPressed: String(answers[t.id] === value), onclick: () => answer(t.id, value) }, text);
+  li.append(el('p', { className: 'go' }, linkTo(taskLink(t.id), 'Open in Tasking Manager'),
+    linkTo('https://www.openstreetmap.org/edit?editor=id#' + (p.imagery === 'Bing' ? 'background=Bing&' : '') + 'map=18/' + at.map(n => n.toFixed(5)).join('/'), 'Compare with imagery'),
+    ...(map ? [el('button', { type: 'button', onclick: () => map.fitBounds(t.ring, { maxZoom: 17 }) }, 'Show on map')] : [])));
+  li.append(el('p', { className: 'go', role: 'group', ariaLabel: 'Your answer for task ' + t.id }, pick('fine', 'Fine'), pick('problem', 'Problem')));
+  return li;
+}
+
+function answer(id, value) {
+  if (answers[id] === value) delete answers[id]; else answers[id] = value;
+  try { localStorage.setItem('check-' + p.id, JSON.stringify(answers)); } catch (e) { /* private window: answers last until the page closes */ }
+  document.querySelectorAll('#t' + id + ' .pick').forEach(b => { b.ariaPressed = String((b.textContent === 'Fine' ? 'fine' : 'problem') === answers[id]); });
+  drawResult();
+}
+
+const count = list => ({ done: list.filter(t => answers[t.id]).length, bad: list.filter(t => answers[t.id] === 'problem').length, all: list.length });
+
+function drawResult() {
+  const a = count(again), r = count(random);
+  const line = (c, what) => 'You checked ' + c.done + ' of ' + plural(c.all, what) + (c.done ? '. ' + c.bad + (c.bad === 1 ? ' has' : ' have') + ' a problem.' : '.');
+  const box = [el('p', {}, line(a, 'doubtful task')), el('p', {}, line(r, 'random task'))];
+  if (r.done >= 5) {
+    const bad = r.bad / r.done;
+    box.push(el('p', {}, el('b', {}, bad >= .3 ? 'Many random tasks have problems too. Check the whole project, not only this list.'
+      : r.bad ? 'Some random tasks have problems. Check more of them before you decide.'
+        : 'No problems in the random tasks so far. Finish the doubtful ones before you decide.')));
+  } else {
+    box.push(el('p', { className: 'small' }, 'Check at least 5 random tasks to see whether the rest of the project is fine.'));
+  }
+  $('result').replaceChildren(...box);
+}
+
+function drawAgain() {
+  $('again').replaceChildren(...again.slice(0, limit).map(taskItem));
+  $('more').hidden = again.length <= limit;
+}
+
+/** The same random tasks for everybody, so a team can compare results. */
+function pickRandom(list) {
+  const mix = n => { let h = Math.imul(n ^ p.id, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ (h >>> 13)) >>> 0; };
+  return [...list].sort((a, b) => mix(a.id) - mix(b.id)).slice(0, RANDOM).sort((a, b) => a.id - b.id);
+}
+
+function drawProject() {
+  const weight = t => t.why.reduce((sum, w) => sum + { empty: 4, thin: 2, rejected: 1 }[w.sign], 0);
+  again = p.tasks.filter(t => t.why).sort((a, b) => weight(b) - weight(a) || a.id - b.id);
+  random = pickRandom(p.tasks.filter(t => !t.why && t.status === 'VALIDATED'));
+  try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }
+
+  document.title = p.name + ' · Project check';
+  $('status').replaceChildren(linkTo('https://tasks.hotosm.org/projects/' + p.id, p.name));
+  const t = p.totals;
+  $('facts').textContent = [p.organisation, plural(t.tasks, 'task'), p.mapped + '% mapped', p.validated + '% validated',
+    t.validated && p.complete ? 'validators uploaded changes in ' + Math.round(100 * t.edited / t.validated) + '% of the tasks they accepted' : ''].filter(Boolean).join(' · ');
+  $('updated').textContent = freshness(p.updated) + (p.complete ? '' : '. Still collecting: ' + p.read + ' of ' + plural(t.tasks, 'task') + ' read. Two of the three warning signs need the full data, so this list will grow.');
+  $('againtitle').textContent = again.length ? 'Tasks to check again (' + again.length + ')' : 'No tasks with warning signs';
+  $('learntext').textContent = p.themes.length
+    ? 'From what validators wrote in this project. Most common first. Only comments in English, and a few words in other languages, are sorted.'
+    : 'Validators wrote nothing here that points to a training need. That says little: many validators fix problems without a comment.';
+  $('learn').replaceChildren(...p.themes.flatMap(theme => [
+    el('h3', { style: 'margin:20px 0 0' }, LEARN[theme.name][0] + ' (' + theme.count + ')'), el('p', {}, LEARN[theme.name][1]),
+    ...theme.quotes.map(q => el('blockquote', {}, q.text, el('br'), q.task ? linkTo(taskLink(q.task), 'Task ' + q.task) : linkTo(OSM + q.changeset, 'Changeset ' + q.changeset))),
+  ]));
+  $('talktitle').textContent = 'Comments on OpenStreetMap, all time (' + p.comments.reduce((n, c) => n + c.comments.length, 0) + ')';
+  $('talk').replaceChildren(...(p.comments.length ? p.comments.map(c => entry(c, map)) : [el('li', {}, 'Nobody has commented on this project’s changesets.')]));
+  $('copy').textContent = 'Copy the script for #hotosm-project-' + p.id;
+  limit = PAGE_SIZE;
+  $('body').hidden = false;
+  $('key').hidden = !map;
+  drawAgain();
+  $('random').replaceChildren(...random.map(taskItem));
+  drawResult();
+  if (!map) return;
+  shapes.clearLayers();
+  const colour = task => (task.why ? '#ffd60a' : random.includes(task) ? '#fff' : null);
+  [...p.tasks].sort((a, b) => Boolean(colour(a)) - Boolean(colour(b))).forEach(task => L.polygon(task.ring, { color: '#0b2f3a', weight: colour(task) ? 2 : .7, fillColor: colour(task) || '#0b2f3a', fillOpacity: colour(task) ? .75 : .06 })
+    .bindTooltip('Task ' + task.id + (task.why ? ': check again' : random.includes(task) ? ': random' : ''))
+    .on('click', () => {
+      const i = again.indexOf(task);
+      if (i >= limit) { limit = i + 1; drawAgain(); }
+      goTo('t' + task.id);
+    }).addTo(shapes));
+  map.fitBounds(p.tasks.map(task => middle(task.ring)), { padding: [30, 30] });
+}
+
+async function openProject(id) {
+  $('body').hidden = $('key').hidden = true;
+  $('facts').textContent = $('updated').textContent = '';
+  if (!/^\d+$/.test(id)) { $('status').textContent = 'Type a project number, for example 71055.'; return; }
+  history.replaceState(null, '', '?id=' + id + location.hash);
+  $('status').textContent = 'Loading project ' + id + '…';
+  try {
+    p = await load('projects/' + id + '.json');
+  } catch (e) {
+    $('status').textContent = e.status === 404 ? 'Project ' + id + ' is not collected yet.' : 'The project could not be loaded. Check your connection and try again.';
+    if (e.status === 404) $('facts').replaceChildren('Add its number on a new line in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), ' and select Commit changes. The page collects it within about an hour. Without access to the repository, GitHub sends your change as a suggestion.');
+    return;
+  }
+  drawProject();
+  if (location.hash) goTo(location.hash.slice(1));
+}
+
+async function start() {
+  if (window.L) { map = makeMap(); shapes = L.layerGroup().addTo(map); }
+  const id = new URLSearchParams(location.search).get('id') || '';
+  $('id').value = id;
+  if (id) openProject(id);
+  try {
+    const list = await load('projects.json');
+    $('tags').replaceChildren(...list.map(x => el('li', {}, el('button', { type: 'button', onclick: () => { $('id').value = x.id; history.replaceState(null, '', location.pathname); openProject(String(x.id)); } }, x.id + ' ' + x.name))));
+  } catch (e) { /* the number box still works */ }
+  code = await loadScriptText();
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); history.replaceState(null, '', location.pathname); openProject($('id').value.trim().replace(/^#/, '')); });
+$('more').addEventListener('click', () => { limit += PAGE_SIZE; drawAgain(); });
+$('copyresult').addEventListener('click', () => copy($('copyresult'), ['Task\tGroup\tResult\tReason\tLink',
+  ...[...again, ...random].map(t => [t.id, t.why ? 'doubtful' : 'random', answers[t.id] || 'not checked', (t.why || []).map(reason).join(' '), taskLink(t.id)].join('\t'))].join('\n')));
+$('feed').addEventListener('click', () => copy($('feed'), new URL('feeds/project/' + p.id + '.xml', location.href).href));
+$('copy').addEventListener('click', () => copyScript($('copy'), code, 'hotosm-project-' + p.id));
+start();
+}
+</script>
+</body>
+</html>

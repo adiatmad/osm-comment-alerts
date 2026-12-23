@@ -14,7 +14,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -23,7 +23,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # What was already read about each project, so an hourly run only asks for what is new.
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: projects-${{ github.run_id }}
+          restore-keys: projects-
       - run: node app/build.js
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: projects-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

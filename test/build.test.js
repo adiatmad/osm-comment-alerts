@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { loadScript, readNew, merge } = require('../app/build.js');
+const { loadScript, readNew, merge, projectNumbers } = require('../app/build.js');
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const at = days => new Date(NOW - days * 864e5).toISOString();
@@ -53,7 +53,11 @@ test('adds new comments, without doubles, newest changeset first', () => {
   assert.deepEqual(out.map(c => [c.id, c.comments.map(m => m.id)]), [[1, [5, 20, 21]], [2, [6]]]);
 });
 
-test('drops comments that OSM has hidden and comments older than 14 days', () => {
-  const out = merge([cs(1, say(5, 15)), cs(2, say(25, 1)), cs(3, say(7, 13))], { from: 20, changesets: [] }, NOW);
+test('drops comments that OSM has hidden and comments older than 30 days', () => {
+  const out = merge([cs(1, say(5, 31)), cs(2, say(25, 1)), cs(3, say(7, 29))], { from: 20, changesets: [] }, NOW);
   assert.deepEqual(out.map(c => c.id), [3]);
+});
+
+test('reads projects.txt with comments, blanks and doubles', () => {
+  assert.deepEqual(projectNumbers('# list\n71055  # DRC\n\n 68745\r\nabc\n71055\n'), [71055, 68745]);
 });
