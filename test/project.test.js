@@ -75,6 +75,7 @@ test('questions: only to the managers, and only without a later reply by somebod
   const m = (username, message) => ({ username, message, timestamp: at(0) });
   assert.deepEqual(questionsIn([m('a', '<h1>managers #author</h1><p>Which imagery?</p>'), m('b', 'Keep going #mappers')]).map(q => q.text), ['Which imagery?']);
   assert.equal(questionsIn([m('boss', 'Bing'), m('a', '#managers which imagery?')]).length, 0);
+  assert.equal(questionsIn([m('hot', '#author Hi This project has been scheduled for archival in fourteen days')]).length, 0);
   assert.equal(questionsIn([m('a', 'Sorry, I meant Esri'), m('a', '#author which imagery?')]).length, 1, 'the same person writing again is no reply');
 });
 

@@ -43,7 +43,7 @@ async function collect(id, saved, deadline, get = getJson, extra = []) {
 
 function infoOf(id, summary, full) {
   return {
-    name: summary.projectInfo?.name || 'Project ' + id, organisation: summary.organisationName || '', status: summary.status,
+    name: (summary.projectInfo?.name || 'Project ' + id).replace(/\s+/g, ' ').trim(), organisation: summary.organisationName || '', status: summary.status,
     // Sandbox projects upload to a practice copy, so their work is not in the real OSM.
     imagery: summary.imagery || '', whoValidates: summary.validationPermission || '', validateLevel: full.validationPermissionLevelId || 1, sandbox: Boolean(summary.sandbox) || (summary.database || 'OSM').toUpperCase() !== 'OSM',
   };
@@ -73,7 +73,9 @@ async function collectTasks(id, state, summary, deadline, get) {
 /** Comments on the project page that ask the managers something, and that nobody else has followed. The newest comes first. */
 function questionsIn(chat) {
   const asks = m => /(#|<h\d>)\s*(managers?|author)\b/i.test(m.message || '');
-  return chat.filter((m, i) => asks(m) && !chat.slice(0, i).some(later => later.username !== m.username))
+  // HOT announces in this way that it archives old projects. That needs no answer.
+  const notice = m => /project has been (scheduled for archival|archived)/i.test(m.message || '');
+  return chat.filter((m, i) => asks(m) && !notice(m) && !chat.slice(0, i).some(later => later.username !== m.username))
     .map(m => ({ time: m.timestamp, text: cut(plain(m.message), 240) }));
 }
 

@@ -33,10 +33,13 @@ test('the advice fits who may validate', () => {
   assert.match(steps(project({ ...p, validateLevel: 1 }))[0].act, /beginners/);
 });
 
-test('stalled: 30 quiet days, and more than a few tasks left', () => {
-  assert.deepEqual(kinds(project({ pace: { quiet: 31 } })), ['stalled']);
-  assert.deepEqual(kinds(project({ pace: { quiet: 30 } })), ['go']);
-  assert.deepEqual(kinds(project({ counts: { validated: 98, open: 2 }, pace: { quiet: 90 } })), ['go']);
+test('stalled: after 30 quiet days the question is whether to go on, not who validates', () => {
+  const title = more => steps(project(more)).map(x => x.title);
+  assert.deepEqual(title({ pace: { quiet: 31 } }), ['Restart the project, or stop it']);
+  assert.deepEqual(title({ pace: { quiet: 30 } }), ['Keep going']);
+  assert.deepEqual(title({ counts: { open: 0, waiting: 90 }, pace: { quiet: 170, waits: waits(90, 170) } }), ['Validate it, or archive it']);
+  assert.match(steps(project({ counts: { waiting: 1 }, pace: { quiet: 40, waits: [40] } }))[0].why, /40 days\. 1 mapped task was never validated, and 50 tasks are not finished\.$/);
+  assert.deepEqual(title({ counts: { validated: 98, open: 2 }, pace: { quiet: 90 } }), ['Keep going'], 'two leftover tasks are no reason to act');
 });
 
 test('finished: check a sample first, bad imagery does not block it', () => {

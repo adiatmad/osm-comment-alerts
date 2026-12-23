@@ -52,18 +52,20 @@ function steps(p) {
       rule: 'Suggested when an archived project still has tasks that are not validated.',
     });
   } else {
-    if (left && left / all >= LIMITS.leftShare && pace.quiet > LIMITS.quietDays) {
+    const quiet = pace.quiet > LIMITS.quietDays, unmapped = left / all >= LIMITS.leftShare;
+    if (quiet && (unmapped || c.waiting)) {
+      const rest = [c.waiting && plural(c.waiting, 'mapped task') + ' ' + (c.waiting === 1 ? 'was' : 'were') + ' never validated', left && plural(left, 'task') + ' ' + (left === 1 ? 'is' : 'are') + ' not finished'].filter(Boolean).join(', and ');
       out.push({
-        kind: 'stalled', title: 'Find mappers, or stop the project', size: pace.quiet,
-        why: 'Nobody has mapped or validated for ' + pace.quiet + ' days. ' + plural(left, 'task') + ' ' + (left === 1 ? 'is' : 'are') + ' not finished.',
-        act: 'Is the data still needed? If yes, invite mappers. If not, archive the project and say what is missing.',
-        rule: 'Suggested when nobody has worked for ' + LIMITS.quietDays + ' days and at least ' + 100 * LIMITS.leftShare + '% of the tasks are unfinished.',
-        message: 'Can you help finish a mapping project in the Tasking Manager? Project ' + p.id + ', ' + p.name + '. ' + plural(left, 'task') + ' ' + (left === 1 ? 'is' : 'are') + ' left.\n' + link, copy: 'Copy a message for mappers',
+        kind: 'stalled', title: unmapped ? 'Restart the project, or stop it' : 'Validate it, or archive it', size: pace.quiet,
+        why: 'Nobody has mapped or validated for ' + pace.quiet + ' days. ' + rest[0].toUpperCase() + rest.slice(1) + '.',
+        act: 'Is the data still needed? If yes, plan a day for it and invite people. If not, archive the project and tell the people who use the data what was not checked.',
+        rule: 'Suggested when nobody has worked for ' + LIMITS.quietDays + ' days, and tasks still wait for validation or at least ' + 100 * LIMITS.leftShare + '% are unfinished.',
+        message: 'Can you help finish a project in the Tasking Manager? Project ' + p.id + ', ' + p.name + '. ' + [c.waiting && plural(c.waiting, 'task') + ' to validate', left && plural(left, 'task') + ' to map'].filter(Boolean).join(' and ') + '.\n' + link, copy: 'Copy an invitation',
       });
     }
     const old = late >= LIMITS.waitTasks || (late > 0 && late === c.waiting);
     const slow = c.waiting >= LIMITS.queueTasks && pace.mappingDays >= LIMITS.mappingDays && queue > LIMITS.queueDays;
-    if (old || slow) {
+    if (!quiet && (old || slow)) {
       const period = pace.days < 14 ? 'Since the project began' : 'In the last 14 days';
       out.push({
         kind: 'validators', title: 'Get more validators', size: c.waiting,

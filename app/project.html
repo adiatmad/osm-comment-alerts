@@ -324,8 +324,14 @@ function drawMap() {
   });
   states = L.layerGroup(); drawn = L.layerGroup();
   const text = Object.fromEntries(STATES);
-  p.tasks.forEach(t => L.polygon(t.ring, { color: '#0b2f3a', weight: 1, fillColor: t.is === 'open' || t.is === 'cloudy' ? '#fff' : colour(t.is), fillOpacity: t.is === 'open' || t.is === 'cloudy' ? .25 : .7 })
-    .bindTooltip('Task ' + t.id + ': ' + text[t.is] + (t.days ? ', for ' + plural(t.days, 'day') : '')).bindPopup(() => linkTo(taskLink(t.id), 'Open task ' + t.id)).addTo(states));
+  // In a wide project a task is only a dot. A dark outline would hide its color.
+  const width = r => { const b = boxOf(r); return b[2] - b[0]; };
+  const tiny = width(p.tasks.flatMap(t => t.ring)) / p.tasks.map(t => width(t.ring)).sort((x, y) => x - y)[p.tasks.length >> 1] > 100;
+  p.tasks.forEach(t => {
+    const empty = t.is === 'open' || t.is === 'cloudy', fill = empty ? '#fff' : colour(t.is);
+    L.polygon(t.ring, { color: tiny && !empty ? fill : '#0b2f3a', weight: tiny && !empty ? 4 : 1, fillColor: fill, fillOpacity: empty ? .25 : .7 })
+      .bindTooltip('Task ' + t.id + ': ' + text[t.is] + (t.days ? ', for ' + plural(t.days, 'day') : '')).bindPopup(() => linkTo(taskLink(t.id), 'Open task ' + t.id)).addTo(states);
+  });
 }
 
 function overview() {
