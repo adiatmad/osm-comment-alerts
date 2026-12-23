@@ -10,7 +10,7 @@ There are two pages.
 - [All comments in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID)
 - [New mappers in Indonesia](https://adiatmad.github.io/osm-comment-alerts/?country=ID&show=new)
 
-**[Project check](https://adiatmad.github.io/osm-comment-alerts/project.html)** helps you evaluate one HOT Tasking Manager project. It lists the tasks that need a second look, shows what mappers need to learn from what validators wrote, and has every OSM comment on the project since it began. You check the tasks yourself and mark each one Fine or Problem. Your results stay in your browser, and you can copy them to a spreadsheet.
+**[Project check](https://adiatmad.github.io/osm-comment-alerts/project.html)** helps you evaluate one HOT Tasking Manager project. It offers random tasks to compare with the imagery, shows what mappers need to learn from what validators wrote, and has every OSM comment on the project since it began. You mark each task Fine or Problem. Your results stay in your browser, and you can copy them to a spreadsheet.
 
 ## Add a project
 
@@ -22,21 +22,13 @@ Remove projects you no longer need. Each one costs the Tasking Manager some work
 
 ## Which warning signs
 
-| Sign | What it means | What it doesn't mean |
-|---|---|---|
-| Nothing uploaded | The task is marked as mapped, but no changeset of this project touches it | It may really be empty |
-| Little sign of a check | Validated in under 15 seconds, and the validator changed nothing. When many tasks were opened together, the time is shared between them | The mapping may still be fine |
-| Rejected before | A validator sent it back once | It may be solved long ago |
+Until 23 December 2026 this page had a list "Tasks to check again", based on uploads, checking time and rejections. It is gone, because it did not work.
 
-Two of the signs need uploads. The page leaves them out for sandbox projects, whose uploads are practice, and for projects where most uploads lack the project's hashtag.
+We compared the first 10 tasks of the list with 10 random tasks of the same project, without knowing which was which. The list had no task with a visible problem, the random tasks had two. Tasks with little checking time were mostly small and empty.
 
-These were chosen by testing, not by guessing. In December 2026 we compared 857 tasks from four projects with what validators decided:
+Other signs failed too. In 857 tasks from four projects, fast mapping, missing uploads and new mappers did not predict that a validator rejected the task.
 
-- **Fast mapping, no upload by the mapper, and new mappers did not predict a rejection.** Of 59 tasks mapped in under a minute, none were rejected. Mappers who had joined less than 30 days before had 1.4% of their tasks rejected, others 3.4%. So the page doesn't use these signs.
-- **Nothing uploaded is often harmless.** We looked at three of nine such tasks in DR Congo: all were forest. So these tasks come last in the list.
-- **Thin checks differ a lot between projects.** 0 of 302 validated tasks in one project in Bali, 28 of 238 in one in DR Congo.
-
-A rejection is not proof of bad mapping either, and only 26 tasks were rejected. That's why the page adds ten random tasks: if those have problems too, the list is not enough.
+So the page only offers a random sample. A person who compares it with the imagery finds out more than any of these signs.
 
 ## Alerts
 
