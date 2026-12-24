@@ -80,7 +80,7 @@ function draw(moveMap) {
   $('feed').hidden = !feed || (tag && !matchesFeed(tag));
   $('feedtext').textContent = !feed ? 'Choose a hashtag or a country to get an RSS feed. Paste its address in a feed reader, such as Feedly or Thunderbird, and new comments arrive there.'
     : $('feed').hidden ? 'There is no RSS feed for #' + tag + ' yet. It starts with the first comment.'
-      : 'Paste the RSS address in a feed reader, such as Feedly or Thunderbird. New comments ' + (tag ? 'with #' + tag + ' in all countries' : 'in ' + names.of(country)) + ' then arrive there, about every hour.';
+      : 'Paste the RSS address in a feed reader, such as Feedly or Thunderbird. New comments ' + (tag ? 'with #' + tag + ' in all countries' : 'in ' + names.of(country)) + ' then arrive there, usually within a few hours.';
   if (!map) return;
   dots.clearLayers();
   const placed = found.filter(c => c.at);

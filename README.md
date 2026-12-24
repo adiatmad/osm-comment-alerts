@@ -21,7 +21,7 @@ Your answers stay in your browser. You can copy the result for a partner.
 
 ## Find your project
 
-Type its number, its name, your organisation or a country. Every published project of the HOT Tasking Manager is here, and new ones appear within about an hour. Nobody has to add anything.
+Type its number, its name, your organisation or a country. Every published project of the HOT Tasking Manager is here, and new ones usually appear within a few hours. Nobody has to add anything.
 
 Select **Add to my list** to keep the projects you manage. The list stays in your browser, without an account. **Copy a link to my list** gives you an address that works on another device or for a colleague.
 
@@ -125,13 +125,13 @@ If you switch the forum on later, run `setup` again.
 
 Each hour it reads OSM's own [list of new comments](https://www.openstreetmap.org/history/comments), asks the OSM API which changesets they belong to, and keeps those with your hashtag. It remembers only the number of the last comment it read. It moves on only after the message was delivered.
 
-**The page** is made by [`app/build.js`](app/build.js), which GitHub runs every hour ([`app.yml`](.github/workflows/app.yml)). It uses the same reading code as the script, keeps 30 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
+**The page** is made by [`app/build.js`](app/build.js), which GitHub should run every hour ([`app.yml`](.github/workflows/app.yml)). In practice GitHub skips runs, and gaps of a few hours are normal. The page shows how old it is. It uses the same reading code as the script, keeps 30 days of comments, and needs no server or database. It leaves out comments by bots. The country comes from the middle of the changeset, so near a border it can be wrong, and a changeset wider than 5 degrees gets none. Comments that OSM hides within about a day disappear here too.
 
-OSM's list only goes back about two days. If the hourly runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
+OSM's list only goes back about two days. If the runs pause for longer, the page looks up the missing changeset numbers in [Pascal Neis's list](https://resultmaps.neis-one.org/osm-discussions) of the last 7 days and reads their comments from OSM. The page says from when on its comments are complete. To read the last 7 days again: **Actions → Update the page → Run workflow**, and tick the box.
 
-**The projects:** [`app/all.js`](app/all.js) reads the list of published projects every hour, and then only the few that changed. [`app/project.js`](app/project.js) reads a project from `projects.txt` in full: the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
+**The projects:** [`app/all.js`](app/all.js) reads the list of published projects at each run, and then only the few that changed. [`app/project.js`](app/project.js) reads a project from `projects.txt` in full: the history of every task from the Tasking Manager. It then asks OSM for the uploads of the people who worked there, around the times they did. After that it only asks for what is new. GitHub does this because the Tasking Manager doesn't let other websites read its data. The rules for the next step are in [`app/steps.js`](app/steps.js), the sample is in [`app/sample.js`](app/sample.js). During a check, your browser loads the imagery and the current OSM data of one task directly.
 
-GitHub stops hourly runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
+GitHub stops scheduled runs after 60 days without a change to the repository, and emails the owner first. To switch them on again: **Actions → Update the page → Enable workflow**.
 
 To test a change on your computer: `node --test test/*.test.js` (Node 22, nothing to install).
 
