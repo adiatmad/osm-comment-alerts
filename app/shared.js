@@ -28,7 +28,7 @@ function ago(time) {
 }
 
 function freshness(time) {
-  return 'Updated ' + ago(time) + (Date.now() - new Date(time) > 6 * 36e5 ? '. The hourly update seems to have stopped, so newer data is missing.' : '');
+  return 'Updated ' + ago(time) + (Date.now() - new Date(time) > 12 * 36e5 ? '. The automatic update seems to have stopped, so newer data is missing.' : '');
 }
 
 async function load(file) {

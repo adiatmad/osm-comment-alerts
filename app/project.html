@@ -207,7 +207,7 @@ async function openProject(id) {
   $('name').textContent = 'Project ' + id;
   $('status').textContent = 'Loading project ' + id + '…';
   try { p = await load('projects/' + id + '.json'); } catch (e) {
-    $('status').replaceChildren(...(e.status === 404 ? ['Project ' + id + ' is not here. New projects appear within about an hour. Archived, draft and private ones are left out. An archived project can be added in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), '. ', el('a', { href: 'project.html' }, 'Find another project')] : ['The project could not be loaded. Check your connection and reload the page.']));
+    $('status').replaceChildren(...(e.status === 404 ? ['Project ' + id + ' is not here. New projects usually appear within a few hours. Archived, draft and private ones are left out. An archived project can be added in ', linkTo('https://github.com/adiatmad/osm-comment-alerts/edit/main/projects.txt', 'projects.txt'), '. ', el('a', { href: 'project.html' }, 'Find another project')] : ['The project could not be loaded. Check your connection and reload the page.']));
     return;
   }
   try { answers = JSON.parse(localStorage.getItem('check-' + p.id)) || {}; } catch (e) { answers = {}; }

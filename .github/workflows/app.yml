@@ -1,7 +1,8 @@
 name: Update the page
 on:
   schedule:
-    - cron: '23 * * * *'
+    # GitHub skips many scheduled runs: on 23 December only 3 came in 15 hours. More chances make up for that.
+    - cron: '8,23,38,53 * * * *'
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,12 +18,26 @@ permissions:
 concurrency:
   group: pages
 jobs:
+  # A scheduled run stops here if the page is younger than 50 minutes, so OSM and the Tasking Manager are asked once an hour at most.
+  due:
+    runs-on: ubuntu-latest
+    outputs:
+      now: ${{ steps.age.outputs.now }}
+    steps:
+      - id: age
+        run: |
+          published=$(curl -sI --max-time 20 https://adiatmad.github.io/osm-comment-alerts/ | tr -d '\r' | sed -n 's/^last-modified: //Ip')
+          age=$(( $(date +%s) - $(date -d "${published:-1 January 2000}" +%s) ))
+          echo "The page is $((age / 60)) minutes old."
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ $age -lt 3000 ]; then echo now=no; else echo now=yes; fi >> "$GITHUB_OUTPUT"
   update:
+    needs: due
+    if: needs.due.outputs.now == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: https://adiatmad.github.io/osm-comment-alerts/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,4 +61,8 @@ jobs:
         with:
           path: site
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # GitHub Pages sometimes refuses once.
+      - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
